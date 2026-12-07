@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+// shorts-autopilot. One Short a day, start to scheduled, with checkpoints so nothing is redone.
+//   node src/run.js daily            the daily job (vm: loops until done; actions: one pass, cron re-runs it)
+//   node src/run.js comments         housekeeping + comment replies (run every few hours)
+//   node src/run.js produce <spec>   make a video from a spec file, no publishing (testing)
+//   node src/run.js analyze | status | probe-uplika | youtube-auth
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig, Job, ledger, today, local, atLocal, isoLocal, sleep, Wait, p, h, readJSON, writeJSON } from './lib.js';
+import { analyze } from './analyze.js';
+import { writeSpec, reviewSheet } from './brain.js';
+import { check as checkSpec } from './spec.js';
+import { loadStyle, style } from './style.js';
+const check = spec => checkSpec(spec, style());
+import { stageVoice, stageBuild, stageRender, stageAudio } from './produce.js';
+import { qc } from './qc.js';
+import { publish, probeUplika } from './publish.js';
+import { runComments, housekeeping } from './comments.js';
+import { tell, mirror } from './notify.js';
+import { authorize } from './youtube.js';
+
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+class Fatal extends Error {}
+
+function nextSlot(cfg) {
+  const lead = Date.now() + (cfg.run.lead_hours ?? 3) * 36e5;
+  const used = new Set(ledger.all().map(r => new Date(r.slot).getTime()));
+  const l = local(cfg);
+  for (let k = 0; k < 9; k++) {
+    const day = new Date(Date.UTC(l.y, l.mo - 1, l.d + k));
+    const hhmm = cfg.schedule[DAYS[day.getUTCDay()]];
+    if (!hhmm) continue;
+    const t = atLocal(cfg, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hhmm);
+    if (t.getTime() >= lead && !used.has(t.getTime())) return t;
+  }
+  throw new Error('no free slot in the next 9 days');
+}
+
+async function step(cfg, job) {
+  const s = job.s;
+  switch (job.stage) {
+    case 'slot': {
+      const t = nextSlot(cfg);
+      return job.done('slot', { slot: t.toISOString(), slotIso: isoLocal(cfg, t) });
+    }
+    case 'analysis': {
+      const a = await analyze(cfg, job);
+      job.note(`pillar ${a.pillar}: ${a.why}`);
+      return job.done('analysis', { analysis: a });
+    }
+    case 'spec': {
+      const { spec, brain } = await writeSpec(cfg, job);
+      job.note(`spec by ${brain}: "${spec.title}" (${check(spec).words} words)`);
+      return job.done('spec', { spec, brain });
+    }
+    case 'voice': return job.done('voice', await stageVoice(cfg, job));
+    case 'build': return job.done('build', { build: await stageBuild(cfg, job, { useCustom: !s.noCustomScene }) });
+    case 'render': await stageRender(cfg, job); return job.done('render');
+    case 'audio': await stageAudio(cfg, job); return job.done('audio');
+    case 'qc': {
+      const r = await qc(cfg, job);
+      job.set({ qc: r });
+      if (r.warnings.length) job.note(`qc warnings: ${r.warnings.join('; ')}`);
+      if (r.ok) return job.done('qc');
+      if (s.testVoice) throw new Fatal('made with the placeholder test voice; set up a real voice (piper/edge)');
+      if (s.build.custom && !s.noCustomScene) { job.set({ noCustomScene: true }); return job.back('build', `qc failed with custom scene: ${r.errors.join('; ')}`); }
+      throw new Error(`qc failed: ${r.errors.join('; ')}`);
+    }
+    case 'review': {
+      const r = cfg.review?.enabled ? await reviewSheet(cfg, job) : null;
+      job.set({ review: r });
+      if (r && !r.ok) {
+        await tell(cfg, `👀 Review found issues in "${s.spec.title}":\n- ${(r.issues || []).join('\n- ')}${cfg.review.block_on_fail ? '\nHeld: not scheduled.' : `\nScheduling anyway for ${s.slotIso}; cancel it if you agree.`}`, { file: job.f('contact.jpg') });
+        if (cfg.review.block_on_fail) throw new Fatal('held after review');
+      }
+      return job.done('review');
+    }
+    case 'publish': {
+      if (new Date(s.slot) - Date.now() < 15 * 60000) {           // slot too close now → next free one
+        const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
+      }
+      const res = await publish(cfg, job);
+      ledger.add({ date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, via: res.via, postId: res.postId || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent });
+      if (!res.manual) await tell(cfg, `✅ Scheduled "${s.spec.title}" for ${s.slotIso} via ${res.via} (brain: ${s.brain}).\nCancel before then if you don't like it.${s.qc?.warnings?.length ? `\nQC notes: ${s.qc.warnings.join('; ')}` : ''}`, { file: job.f('contact.jpg') });
+      return job.done('publish', { publish: res });
+    }
+    case 'post': {
+      const row = ledger.all().find(r => r.date === job.date);
+      if (row) job.note(`after publish: ${(await housekeeping(cfg, row).catch(e => [e.message])).join(', ') || 'video not on YouTube yet; the comments run will add it to its playlist'}`);
+      return job.done('post');
+    }
+  }
+}
+
+// Claude Code keeps sessions in ~/.claude/projects; GitHub Actions machines are wiped, so carry them in state/.
+const CLAUDE_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
+function carryClaude(cfg, dir) {
+  if (cfg.run.runner !== 'actions') return;
+  const store = h('state', 'claude-projects');
+  const [from, to] = dir === 'in' ? [store, CLAUDE_PROJECTS] : [CLAUDE_PROJECTS, store];
+  if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true });
+}
+
+async function daily(cfg) {
+  const date = today(cfg), job = new Job(cfg, date);
+  if (job.stage === 'done' || job.s.failed) return console.log(`${date}: ${job.s.failed ? 'failed earlier: ' + job.s.failed : 'done'}`);
+  const l = local(cfg), giveUp = atLocal(cfg, l.y, l.mo, l.d, cfg.run.give_up_at || '21:00');
+  if (job.s.waitUntil && new Date(job.s.waitUntil) > new Date() && cfg.run.runner === 'actions') return console.log(`waiting until ${job.s.waitUntil}`);
+  carryClaude(cfg, 'in');
+  // a fresh machine (GitHub Actions) has no work files: redo production from the voice, keeping the spec
+  const needs = { build: 'captions.json', render: job.s.build?.html || 'short.html', audio: 'silent.mp4', qc: 'final.mp4', review: 'final.mp4', publish: 'final.mp4' };
+  if (needs[job.stage] && !fs.existsSync(job.f(needs[job.stage]))) {
+    writeJSON(job.f('spec.json'), job.s.spec);
+    job.back('voice', 'work files missing on this machine');
+  }
+  try {
+    while (job.stage !== 'done') {
+      try {
+        await step(cfg, job);
+        job.set({ waitUntil: null });
+      } catch (e) {
+        if (e instanceof Wait) {
+          job.note(`⏸ ${e.message} → until ${isoLocal(cfg, e.until)}`);
+          job.set({ waitUntil: e.until.toISOString() });
+          if (e.until > giveUp && STAGES_BEFORE_PUBLISH.includes(job.stage)) {
+            if (e.limit && !job.s.brainFailed?.includes('claude_code')) {  // limit resets after today's cut-off → don't wait, use the next brain
+              job.set({ brainFailed: [...(job.s.brainFailed || []), 'claude_code'] }); continue;
+            }
+            throw new Fatal(`still waiting at the ${cfg.run.give_up_at} cut-off (${e.message})`);
+          }
+          await mirror(cfg, job);
+          if (cfg.run.runner === 'actions') return;
+          await sleep(Math.max(60000, e.until - Date.now()));
+          continue;
+        }
+        if (e instanceof Fatal) throw e;
+        const n = job.attempt(job.stage);
+        job.note(`✗ ${job.stage} (attempt ${n}): ${e.message.slice(0, 500)}`);
+        if (n >= (cfg.run.max_attempts_per_stage || 3)) throw new Fatal(`${job.stage}: ${e.message.slice(0, 300)}`);
+        await sleep(20000);
+      } finally { await mirror(cfg, job); }
+    }
+    job.note('done for today');
+  } catch (e) {
+    job.set({ failed: e.message });
+    await tell(cfg, `❌ Today's Short stopped: ${e.message}\nLog: state/jobs/${date}.json`);
+  } finally { carryClaude(cfg, 'out'); }
+}
+const STAGES_BEFORE_PUBLISH = ['slot', 'analysis', 'spec', 'voice', 'build', 'render', 'audio', 'qc', 'review'];
+
+async function produce(cfg, specFile, opts) {   // test path: spec → final.mp4, no publish
+  const spec = readJSON(specFile);
+  const c = check(spec);
+  if (!c.ok) { console.error('spec problems:\n- ' + c.errors.join('\n- ')); process.exit(1); }
+  const job = new Job(cfg, `test-${path.basename(specFile, '.json')}`);
+  if (opts.voice) cfg.voice.order = [opts.voice];
+  if (job.stage === 'slot' || job.stage === 'done' || JSON.stringify(job.s.spec) !== JSON.stringify(spec)) {   // new or changed spec → start over
+    job.set({ slot: new Date(Date.now() + 864e5).toISOString(), slotIso: isoLocal(cfg, new Date(Date.now() + 864e5)), spec, analysis: { pillar: spec.pillar }, stage: 'voice', attempts: {} });
+    writeJSON(job.f('spec.json'), spec);
+    if (!fs.existsSync(job.f('posts.json'))) writeJSON(job.f('posts.json'), []);
+  }
+  for (const st of ['voice', 'build', 'render', 'audio', 'qc']) {
+    if (job.stage !== st) continue;
+    const t0 = Date.now();
+    await step(cfg, job).catch(e => { if (st === 'qc' && job.s.qc) return; throw e; });
+    console.log(`  ${st} ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  }
+  console.log(JSON.stringify(job.s.qc, null, 1));
+  console.log(`→ ${job.f('final.mp4')}\n→ ${job.f('contact.jpg')}`);
+}
+
+const cfg = loadConfig();
+await loadStyle(cfg);
+const [cmd, arg, ...rest] = process.argv.slice(2);
+const flags = Object.fromEntries(rest.concat(arg || []).filter(x => x.startsWith('--')).map(x => x.slice(2).split('=')));
+switch (cmd) {
+  case 'daily': await daily(cfg); break;
+  case 'comments': await runComments(cfg); break;
+  case 'produce': await produce(cfg, path.resolve(process.env.AGP_CWD || process.cwd(), arg), flags); break;
+  case 'analyze': { const j = new Job(cfg, `analyze-${today(cfg)}`); console.log(await analyze(cfg, j)); break; }
+  case 'status': { const j = readJSON(h('state', 'jobs', `${today(cfg)}.json`)); console.log(j ? `${j.date} · ${j.stage} · ${j.spec?.title || ''}\n${j.log.slice(-15).join('\n')}` : 'no job today yet'); break; }
+  case 'probe-uplika': await probeUplika(cfg); break;
+  case 'youtube-auth': await authorize(cfg); break;
+  default: console.log('usage: node src/run.js daily|comments|produce <spec.json> [--voice=test]|analyze|status|probe-uplika|youtube-auth');
+}

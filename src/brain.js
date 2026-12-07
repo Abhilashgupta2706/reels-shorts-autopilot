@@ -1,0 +1,235 @@
+// The "brain": writes today's spec. Providers are tried in config order.
+//   claude_code : your Claude subscription through the Claude Code CLI. On a usage limit it waits for the
+//                 reset and RESUMES THE SAME SESSION (one session per video).
+//   gemini      : Google AI Studio free tier (API key, no card).
+//   ollama      : an open model running on your own server.
+//   manual      : a spec you paste in the panel / drop in ./inbox, else the backup queue in ./queue.
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { sh, p, h, env, readJSON, writeJSON, Wait, today, local, atLocal } from './lib.js';
+import { check as checkSpec } from './spec.js';
+import { style } from './style.js';
+const check = spec => checkSpec(spec, style());
+import { panelInbox, tell } from './notify.js';
+import { theme } from './produce.js';
+
+export function specPrompt(cfg, job, { forClaude = false } = {}) {
+  const a = job.s.analysis || {};
+  const pill = cfg.channel.pillars[a.pillar] || {};
+  const T = theme(cfg), ch = cfg.channel, S = style();
+  const fill = {
+    ...Object.fromEntries(Object.entries(T).filter(([, v]) => typeof v === 'string')),   // every theme text field, e.g. {{tagline}}
+    name: T.name || ch.name, handle: T.handle || ch.handle, promise: ch.promise || T.tagline || '', audience: ch.audience || '',
+    voice: ch.voice || 'calm, precise, no hype', prompt: T.prompt || 'dev@studio:~$', host: T.host || 'studio', idp: T.id_prefix || 'ID', slot: job.s.slotIso, pillar: a.pillar || 1, pillarName: pill.name || '',
+    pillarWhy: a.why || 'rotation', avoid: (a.avoidTitles || []).slice(0, 60).map(t => `- ${t}`).join('\n') || '- (none yet)',
+    avoidPatterns: (a.avoidPatterns || []).join(', ') || 'none',
+    research: forClaude ? 'Use WebSearch to check what is trending this week in this area (developer news, popular Shorts topics) before choosing. Patterns only: never copy anyone\'s title, hook or script.' : '',
+    styleDir: S.dir,
+    extra: forClaude && cfg.brain.claude_code.write_custom_scene && S.meta.claude_note
+      ? `\n${S.meta.claude_note.replace(/{{styleDir}}/g, S.dir)} Do not render or publish anything.`
+      : '',
+    output: forClaude
+      ? 'Write the JSON to ./spec.json (this folder). Then reply with just: DONE <title>'
+      : 'Reply with the JSON object only. No markdown, no comments, no text before or after it.',
+  };
+  return S.prompt.replace(/{{(\w+)}}/g, (_, k) => String(fill[k] ?? ''));
+}
+
+const parseJSON = t => {
+  const s = t.replace(/^```(?:json)?/m, '').replace(/```\s*$/m, '');
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  return JSON.parse(s.slice(a, b + 1));
+};
+
+// ============ Claude Code ============
+const LIMIT_RE = /usage limit|limit reached|rate.?limit|out of (extra )?usage|hit your limit|5-hour limit|weekly limit|resets? (at )?\d/i;
+export function parseReset(text, cfg) {
+  const epoch = text.match(/\|(\d{10})\b/);                         // old style "...limit reached|1765100000"
+  if (epoch) return new Date(Number(epoch[1]) * 1000);
+  const m = text.match(/resets?\s+(?:at\s+)?(?:(\w{3,9}\s+\d{1,2}),?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  if (!m) return null;
+  let h = Number(m[2]) % 12; const mi = Number(m[3] || 0);
+  if ((m[4] || '').toLowerCase() === 'pm') h += 12;
+  if (!m[4] && Number(m[2]) >= 13) h = Number(m[2]);
+  const l = local(cfg);
+  let d = atLocal(cfg, l.y, l.mo, l.d, `${h}:${mi}`);
+  if (m[1]) { const dd = new Date(`${m[1]} ${l.y} ${h}:${mi}`); if (!isNaN(dd)) d = atLocal(cfg, dd.getFullYear(), dd.getMonth() + 1, dd.getDate(), `${h}:${mi}`); }
+  if (d < new Date()) d = new Date(d.getTime() + 864e5);
+  return new Date(d.getTime() + 2 * 60000);                         // a little after the reset
+}
+
+export async function claudeCall(cfg, job, prompt, { key = 'claude', cwd = job.dir, tools } = {}) {
+  const st = job.s[key] || {};
+  const first = !st.sessionId;
+  const sessionId = st.sessionId || randomUUID();
+  const args = ['-p', first ? prompt : (st.pendingPrompt || 'Continue the task from where you stopped. Check this folder for what is already done; do not redo finished work.'),
+    '--output-format', 'json', '--model', cfg.brain.claude_code.model || 'sonnet',
+    '--permission-mode', 'dontAsk', '--allowedTools', ...(tools || ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFetch']),
+    '--add-dir', style().dir];
+  args.push(...(first ? ['--session-id', sessionId] : ['--resume', sessionId]));
+  job.set({ [key]: { ...st, sessionId, started: st.started || new Date().toISOString() } });
+  const r = await sh('claude', args, { cwd, timeoutMs: 45 * 60000 });
+  const out = `${r.stdout}\n${r.stderr}`;
+  let res = null; try { res = JSON.parse(r.stdout); } catch {}
+  const text = res?.result || out;
+  if (LIMIT_RE.test(text) && (r.code !== 0 || res?.is_error)) {
+    const until = parseReset(text, cfg) || new Date(Date.now() + (cfg.run.poll_minutes || 20) * 60000);
+    const e = new Wait(`Claude usage limit: ${text.trim().split('\n')[0].slice(0, 160)}`, until);
+    e.limit = true; throw e;
+  }
+  if (r.code !== 0 || res?.is_error) throw new Error(`claude failed: ${text.trim().slice(-400)}`);
+  job.set({ [key]: { ...job.s[key], pendingPrompt: null, turns: (st.turns || 0) + 1 } });
+  return text;
+}
+
+async function claudeSpec(cfg, job) {
+  const which = await sh('claude', ['--version']);
+  if (which.code !== 0) throw new Error('claude CLI not installed or not logged in');
+  const specFile = job.f('spec.json');
+  const waitSince = job.s.claude?.limitSince;
+  try {
+    if (!fs.existsSync(specFile) || !job.s.claude?.sessionId) await claudeCall(cfg, job, specPrompt(cfg, job, { forClaude: true }));
+    else if (job.s.claude?.pendingPrompt) await claudeCall(cfg, job, '');
+    for (let fix = 0; fix < 2; fix++) {
+      const spec = readJSON(specFile);
+      if (!spec) throw new Error('Claude did not write spec.json');
+      const c = check(spec);
+      if (c.ok) { job.set({ claude: { ...job.s.claude, limitSince: null } }); return spec; }
+      job.set({ claude: { ...job.s.claude, pendingPrompt: `spec.json has problems, fix them and write it again:\n- ${c.errors.join('\n- ')}` } });
+      await claudeCall(cfg, job, '');
+    }
+    throw new Error('spec still invalid after 2 fixes');
+  } catch (e) {
+    if (e instanceof Wait && e.limit) {
+      const since = waitSince ? new Date(waitSince) : new Date();
+      const maxH = cfg.brain.claude_code.max_wait_hours ?? 6;
+      if (cfg.brain.claude_code.on_limit === 'wait' && (e.until - since) / 36e5 <= maxH) {
+        job.set({ claude: { ...job.s.claude, limitSince: since.toISOString() } });
+        throw e;                                   // caller sleeps until the reset, then resumes the SAME session
+      }
+      throw new Error(`Claude limit resets too late (${e.until.toISOString()}) → next brain`);
+    }
+    throw e;
+  }
+}
+
+// ============ Gemini (free tier) ============
+async function gemini(cfg, prompt, { json = true, image } = {}) {
+  const key = env(cfg.brain.gemini.api_key_env);
+  if (!key) throw new Error(`no ${cfg.brain.gemini.api_key_env}`);
+  const parts = [{ text: prompt }];
+  if (image) parts.push({ inline_data: { mime_type: 'image/jpeg', data: fs.readFileSync(image).toString('base64') } });
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cfg.brain.gemini.model}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.8, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 429) throw new Error('Gemini free quota used up for now');
+  if (!r.ok) throw new Error(`Gemini ${r.status}: ${JSON.stringify(body).slice(0, 300)}`);
+  return body.candidates?.[0]?.content?.parts?.map(x => x.text).join('') || '';
+}
+
+// ============ Ollama (local) ============
+async function ollama(cfg, prompt, { json = true } = {}) {
+  const r = await fetch(`${cfg.brain.ollama.url}/api/generate`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: cfg.brain.ollama.model, prompt, stream: false, ...(json ? { format: 'json' } : {}), options: { temperature: 0.7, num_ctx: 8192 } }),
+    signal: AbortSignal.timeout(30 * 60000),
+  }).catch(e => { throw new Error(`ollama not reachable: ${e.message}`); });
+  if (!r.ok) throw new Error(`ollama ${r.status}`);
+  return (await r.json()).response;
+}
+
+async function apiSpec(cfg, job, call) {
+  let prompt = specPrompt(cfg, job);
+  for (let round = 0; round < 3; round++) {
+    let spec;
+    try { spec = parseJSON(await call(cfg, prompt)); } catch (e) { if (/quota|not reachable|no [A-Z_]+$/.test(e.message)) throw e; prompt += `\n\nYour last answer was not valid JSON (${e.message}). Reply with the JSON object only.`; continue; }
+    const c = check(spec);
+    if (c.ok) return spec;
+    prompt = `${specPrompt(cfg, job)}\n\nYour previous JSON:\n${JSON.stringify(spec)}\n\nFix these problems and reply with the corrected JSON only:\n- ${c.errors.join('\n- ')}`;
+  }
+  throw new Error('no valid spec after 3 rounds');
+}
+
+// ============ Manual (panel / inbox / backup queue) ============
+async function manualSpec(cfg, job) {
+  const fromPanel = (await panelInbox(cfg, job.date)).spec;
+  const inboxFile = h(cfg.brain.manual.inbox, `${job.date}.json`);
+  for (const raw of [fromPanel, fs.existsSync(inboxFile) && fs.readFileSync(inboxFile, 'utf8')]) {
+    if (!raw) continue;
+    const spec = typeof raw === 'string' ? parseJSON(raw) : raw;
+    const c = check(spec);
+    if (c.ok) return spec;
+    await tell(cfg, `❌ Today's pasted spec has problems:\n- ${c.errors.join('\n- ')}\nFix and send it again.`);
+    throw new Wait('waiting for a corrected spec', new Date(Date.now() + cfg.run.poll_minutes * 60000));
+  }
+  const l = local(cfg), deadline = atLocal(cfg, l.y, l.mo, l.d, cfg.brain.manual.wait_until || '11:00');
+  if (new Date() < deadline) {
+    if (!job.s.askedManual) {
+      fs.writeFileSync(job.f('prompt-for-other-ai.txt'), specPrompt(cfg, job));
+      await tell(cfg, `✍️ No AI available today. Paste the attached prompt into ChatGPT/Gemini (add your idea if you like), then paste its JSON in the panel or save it as inbox/${job.date}.json. If nothing arrives by ${cfg.brain.manual.wait_until}, I'll use the backup queue.`, { file: job.f('prompt-for-other-ai.txt') });
+      job.set({ askedManual: true });
+    }
+    throw new Wait('waiting for your spec', new Date(Math.min(deadline.getTime(), Date.now() + cfg.run.poll_minutes * 60000)));
+  }
+  const queue = (fs.existsSync(h('queue')) ? fs.readdirSync(h('queue')) : []).filter(f => f.endsWith('.json')).sort();
+  for (const f of queue) {
+    const spec = readJSON(h('queue', f));
+    fs.renameSync(h('queue', f), h('queue', `${f}.used`));
+    if (spec && check(spec).ok) { await tell(cfg, `Using backup spec ${f} (${queue.length - 1} left in the queue).`); return spec; }
+  }
+  throw new Error('no spec from you and the backup queue is empty');
+}
+
+// ============ public ============
+const PROVIDERS = {
+  claude_code: claudeSpec,
+  gemini: (cfg, job) => apiSpec(cfg, job, gemini),
+  ollama: (cfg, job) => apiSpec(cfg, job, ollama),
+  manual: manualSpec,
+};
+
+export async function writeSpec(cfg, job) {
+  const tried = job.s.brainFailed || [];
+  for (const name of cfg.brain.order) {
+    if (tried.includes(name)) continue;
+    try {
+      const spec = await PROVIDERS[name](cfg, job);
+      writeJSON(job.f('spec.json'), spec);
+      return { spec, brain: name };
+    } catch (e) {
+      if (e instanceof Wait) throw e;
+      job.note(`brain ${name} failed: ${e.message.slice(0, 300)}`);
+      job.set({ brainFailed: [...(job.s.brainFailed || []), name] });
+    }
+  }
+  throw new Error('every brain failed today');
+}
+
+// Short text answers (comment replies). Cheapest first; Claude last.
+export async function quickText(cfg, prompt) {
+  for (const name of ['gemini', 'ollama']) {
+    if (!cfg.brain.order.includes(name)) continue;
+    try { return (name === 'gemini' ? await gemini(cfg, prompt, { json: false }) : await ollama(cfg, prompt, { json: false })).trim(); } catch {}
+  }
+  return null;
+}
+
+// Look at the contact sheet. Returns {ok, issues} or null when no vision brain is available.
+export async function reviewSheet(cfg, job) {
+  const q = `You review a 12-frame contact sheet of a 9:16 YouTube Short titled "${job.s.spec.title}" before it is published.
+Frames are in time order (left→right, top→bottom). Captions usually appear word by word near the bottom.
+Check for: text cut off or overlapping, empty/broken frames, unreadable tiny text, captions covering important content, anything embarrassing.
+Reply with JSON only: {"ok": true|false, "issues": ["short description", ...]}. Minor taste issues are ok=true.`;
+  const order = cfg.brain.order.filter(x => x === 'claude_code' || x === 'gemini');
+  for (const name of order) {
+    try {
+      if (name === 'gemini') return parseJSON(await gemini(cfg, q, { image: job.f('contact.jpg') }));
+      const text = await claudeCall(cfg, job, `${q}\nThe sheet is ./contact.jpg (read it).`, { key: 'claudeReview', tools: ['Read'] });
+      return parseJSON(text);
+    } catch (e) { if (e instanceof Wait) continue; job.note(`review with ${name} failed: ${e.message.slice(0, 200)}`); }
+  }
+  return null;
+}
