@@ -1,0 +1,10 @@
+shorts-autopilot
+Copyright 2026 Abhilash Gupta
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Style packs and themes kept outside this repository (for example in a user's AGP_HOME folder)
+are not part of this project and are not covered by its license.
+
+Third-party components used at runtime (not bundled): Chromium via Playwright (Apache-2.0),
+ffmpeg (LGPL/GPL), NumPy/SciPy (BSD), Piper TTS (MIT; individual voices have their own licences).
