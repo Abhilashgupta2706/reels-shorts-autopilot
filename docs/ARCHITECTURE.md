@@ -17,7 +17,7 @@ before the next starts, so a crash, reboot or usage limit resumes at the right p
 | `qc` | qc.js | checks + `contact.jpg` |
 | `review` | brain.js | a vision model reads the contact sheet |
 | `approve` | approve.js | uploads the video to the scheduler, sends it to you on Telegram with ✅ / ⏭, then waits for the answer (or the deadline) across runs |
-| `publish` | publish.js + uplika.js | scheduled post (adapter chain: Uplika REST → YouTube API → Telegram hand-off) + ledger row |
+| `publish` | publish.js + uplika.js | scheduled post (adapter chain: Uplika REST → YouTube API → Telegram hand-off) + ledger row; then the `✅ Scheduled` message with 🗑 / ⏩ (manage.js) |
 | `post` | comments.js | playlist (the comments job finishes it later if YouTube isn't ready) |
 
 Two kinds of failure:
@@ -28,6 +28,14 @@ Two kinds of failure:
 On a fresh machine (every GitHub Actions run), work files are gone. The job goes back to `voice` and rebuilds
 from the saved spec, unless the video is already uploaded to the scheduler: then `approve` and `publish` need
 no file.
+
+## After scheduling: delete and delay
+
+`manage.js` runs at the start of every daily and comments run. It reads new Telegram updates (remembered in
+`state/telegram-seen.json`), and for 🗑 / ⏩ taps or `delete` / `delay N` replies it calls Uplika
+(`DELETE /posts/{id}`, `PATCH /posts/{id}` with a new `scheduledAt`) and updates the ledger (`deleted`, `slot`).
+On GitHub Actions the workflow's gate step runs the job when Telegram has input the engine hasn't seen, even if
+today's video is done.
 
 ## What the user sees
 

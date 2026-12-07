@@ -16,10 +16,9 @@ gh run view --log-failed -R you/my-channel | tail -40   # why the last failed ru
 
 ### I tapped ✅ and nothing happened
 - **Cause:** on GitHub Actions nothing is listening between runs. Your tap is stored by Telegram and read at
-  the next hourly check-in. A run started while the job is still "waiting" (shown by `waitUntil` in the job
-  file) skips itself.
-- **Fix:** wait for the next check-in at :30, or start a run once `waitUntil` has passed. Typing `yes` works
-  the same way.
+  the next hourly check-in (the workflow runs even while the job is "waiting" when Telegram has something new).
+- **Fix:** wait for the next check-in at :30, or start a run (Actions → autopilot → Run workflow). Typing `yes`
+  works the same way. The button's spinner stopping without a message is normal; the confirmation comes from the run.
 
 ### No message at all
 1. Check whether the run happened: `gh run list`. If there were no runs, the workflow is disabled (**Actions**
@@ -35,6 +34,14 @@ The chat id is wrong, or you never pressed **Start** in the bot.
 ### `401 Unauthorized` from Telegram
 The bot token is wrong or was revoked in @BotFather. Set `TELEGRAM_BOT_TOKEN` again.
 
+### I tapped 🗑 / ⏩ (or replied "delete" / "delay 3") and nothing happened
+- **Cause:** same as above. It's applied at the next hourly check-in, and confirmed with `🗑 Deleted…` or `⏩ Moved…`.
+- If an hour passed with no answer: your workflow's "Skip if …" step must be the version that checks Telegram for new
+  input (compare with [deploy/github-actions/autopilot.yml](../deploy/github-actions/autopilot.yml)). An older copy
+  skips every run once the day is done, so taps wait until the next day.
+- `⚠️ Couldn't delete it: … 404` → it was already deleted in Uplika. `… 409/422` → it's already being sent or the
+  new time is under 10 minutes away. Do it in Uplika → Scheduled.
+
 ## Scheduling (Uplika)
 
 ### Nothing gets scheduled in Uplika
@@ -49,7 +56,8 @@ Read the job log for `publish uplika failed: …`:
 | `media_not_uploaded` / `presign` errors | A temporary upload problem. The next run retries. If it keeps failing, delete `uplikaMedia` from the job file. |
 | `uplika post failed: …` | Uplika or YouTube refused the post: a quota (posts per day), or the title or description. The text after `failed:` says which. |
 
-Also check that the state shows `approval.decision: "yes"` or `"timeout"`. If the job is still at `stage:
+Scheduled posts wait in Uplika → **Scheduled** until their time (`scheduledAt`), then go to YouTube. Also check that
+the state shows `approval.decision: "yes"`, `"timeout"` or `"not asked"` (`approval.enabled: false`). If the job is still at `stage:
 approve`, it hasn't been answered yet.
 
 ### It posted twice
