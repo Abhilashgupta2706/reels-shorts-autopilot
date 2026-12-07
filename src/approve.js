@@ -37,8 +37,9 @@ export async function ask(cfg, job, { deadline, onTimeout }) {
   return (await call(token, 'sendMessage', { chat_id: chat, text, reply_markup: keyboard })).message_id;
 }
 
-const YES = /^\s*(yes|y|ok|okay|go|go ahead|schedule|post|haan|ha|👍|✅)\b/i;
-const NO = /^\s*(no|n|skip|cancel|stop|nahi|👎|⏭)\b/i;
+const END = '(?=$|[\\s.,!?])';   // word end that also works after an emoji
+const YES = new RegExp(`^\\s*(yes|y|ok|okay|go|go ahead|schedule|post|haan|ha|👍|✅)${END}`, 'iu');
+const NO = new RegExp(`^\\s*(no|n|skip|cancel|stop|nahi|👎|⏭️?)${END}`, 'iu');
 
 // 'yes' | 'no' | null. Reads pending bot updates; button presses for this date, or a yes/no text after the question.
 export async function decision(cfg, job) {
@@ -65,4 +66,18 @@ export async function decision(cfg, job) {
 export async function say(cfg, text) {
   const { token, chat } = tg(cfg);
   if (token && chat) await call(token, 'sendMessage', { chat_id: chat, text }).catch(e => console.warn(e.message));
+}
+
+// The newest "idea: <topic>" (or "/idea <topic>") you sent the bot in the last 24 hours, or null.
+export async function latestIdea(cfg) {
+  const { token, chat } = tg(cfg);
+  if (!token || !chat) return null;
+  const updates = await call(token, 'getUpdates', { timeout: 0, allowed_updates: ['message', 'callback_query'] });
+  const since = Date.now() / 1000 - 24 * 3600;
+  let idea = null;
+  for (const u of updates) {
+    const m = u.message, hit = m?.text?.match(/^\s*\/?idea\b[:\s-]*(.+)/is);
+    if (hit && String(m.chat?.id) === String(chat) && m.date >= since) idea = hit[1].trim().slice(0, 300);
+  }
+  return idea;
 }

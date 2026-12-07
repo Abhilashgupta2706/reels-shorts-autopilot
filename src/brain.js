@@ -12,6 +12,7 @@ import { check as checkSpec } from './spec.js';
 import { style } from './style.js';
 const check = spec => checkSpec(spec, style());
 import { panelInbox, tell } from './notify.js';
+import { latestIdea } from './approve.js';
 import { theme } from './produce.js';
 
 export function specPrompt(cfg, job, { forClaude = false } = {}) {
@@ -33,7 +34,10 @@ export function specPrompt(cfg, job, { forClaude = false } = {}) {
       ? 'Write the JSON to ./spec.json (this folder). Then reply with just: DONE <title>'
       : 'Reply with the JSON object only. No markdown, no comments, no text before or after it.',
   };
-  return S.prompt.replace(/{{(\w+)}}/g, (_, k) => String(fill[k] ?? ''));
+  const base = S.prompt.replace(/{{(\w+)}}/g, (_, k) => String(fill[k] ?? ''));
+  return job.s.idea
+    ? `${base}\n\nTODAY'S TOPIC, chosen by the channel owner: "${job.s.idea}". Make the video about this. Keep every other rule above.`
+    : base;
 }
 
 const parseJSON = t => {
@@ -191,7 +195,35 @@ const PROVIDERS = {
   manual: manualSpec,
 };
 
+// Your own input wins: a finished spec in inbox/<date>.json is used as-is; an idea (Telegram "idea: …",
+// inbox/<date>.txt or inbox/next.txt) becomes the topic the brain writes about.
+async function ownerInput(cfg, job) {
+  const dir = cfg.brain.manual?.inbox || 'inbox';
+  const specFile = h(dir, `${job.date}.json`);
+  if (fs.existsSync(specFile)) {
+    const spec = parseJSON(fs.readFileSync(specFile, 'utf8'));
+    const c = check(spec);
+    if (c.ok) return { spec };
+    await tell(cfg, `❌ inbox/${job.date}.json has problems, so I'm ignoring it:\n- ${c.errors.join('\n- ')}`);
+  }
+  if (job.s.idea !== undefined) return {};
+  let idea = null, from = null;
+  for (const f of [`${job.date}.txt`, 'next.txt']) {
+    const file = h(dir, f);
+    if (!idea && fs.existsSync(file)) {
+      idea = fs.readFileSync(file, 'utf8').trim().slice(0, 300) || null;
+      if (idea) { from = `inbox/${f}`; if (f === 'next.txt') fs.renameSync(file, h(dir, `next.${job.date}.used`)); }
+    }
+  }
+  if (!idea) { idea = await latestIdea(cfg).catch(() => null); if (idea) from = 'Telegram'; }
+  job.set({ idea: idea || null });
+  if (idea) { job.note(`topic from you (${from}): ${idea}`); await tell(cfg, `💡 Got it: today's video will be about "${idea}".`); }
+  return {};
+}
+
 export async function writeSpec(cfg, job) {
+  const own = await ownerInput(cfg, job);
+  if (own.spec) { writeJSON(job.f('spec.json'), own.spec); return { spec: own.spec, brain: 'you (inbox)' }; }
   const tried = job.s.brainFailed || [];
   for (const name of cfg.brain.order) {
     if (tried.includes(name)) continue;

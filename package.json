@@ -15,7 +15,8 @@
     "produce": "node src/run.js produce",
     "probe-uplika": "node src/run.js probe-uplika",
     "youtube-auth": "node src/run.js youtube-auth",
-    "test": "node src/run.js produce examples/spec-example.json --voice=test"
+    "test": "node src/run.js produce examples/spec-example.json --voice=test",
+    "test:unit": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",

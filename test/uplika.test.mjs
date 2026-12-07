@@ -1,0 +1,52 @@
+import { calls, fake, cfg, keys, home } from './fake.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const { youtubeAccount, uploadMedia, schedulePost } = await import('../src/uplika.js');
+
+const video = path.join(home, 'v.mp4'); fs.writeFileSync(video, Buffer.alloc(2048));
+
+test('no API key → clear error', async () => {
+  keys(false);
+  await assert.rejects(youtubeAccount(cfg()), /UPLIKA|API key/);
+});
+
+test('picks the only YouTube account, or the configured one', async () => {
+  keys();
+  assert.equal(await youtubeAccount(cfg()), 'conn_yt');
+  fake.accounts = [{ id: 'conn_a', platform: 'youtube' }, { id: 'conn_b', platform: 'youtube' }];
+  const c = cfg(); c.publish.uplika.account_id = 'conn_b';
+  assert.equal(await youtubeAccount(c), 'conn_b');
+  c.publish.uplika.account_id = '';
+  await assert.rejects(youtubeAccount(c), /no YouTube account/);
+  fake.accounts = [{ id: 'conn_yt', platform: 'youtube' }];
+});
+
+test('upload = presign → PUT (no auth header) → complete', async () => {
+  keys(); calls.length = 0;
+  const m = await uploadMedia(cfg(), video, { durationMs: 60000 });
+  assert.equal(m.id, 'med_1');
+  const seq = calls.map(c => `${c.method} ${new URL(c.url).pathname}`);
+  assert.deepEqual(seq, ['POST /v1/media/presign', 'PUT /put', 'POST /v1/media/med_1/complete']);
+  assert.equal(calls[0].body.bytes, 2048);
+  assert.equal(calls[1].headers.authorization, undefined);
+});
+
+test('schedule sends publishAt, private until then, and an Idempotency-Key', async () => {
+  keys(); calls.length = 0;
+  await schedulePost(cfg(), { accountId: 'conn_yt', mediaId: 'med_1', title: 'T'.repeat(150), description: 'd', tags: ['a'], publishAt: '2030-01-01T12:30:00.000Z', key: 'k1' });
+  const c = calls.at(-1);
+  assert.equal(c.headers['Idempotency-Key'], 'k1');
+  assert.equal(c.body.options.youtube.privacyStatus, 'private');
+  assert.equal(c.body.options.youtube.publishAt, '2030-01-01T12:30:00.000Z');
+  assert.equal(c.body.options.youtube.title.length, 100);
+});
+
+test('a failed target or an HTTP error is an error, not a success', async () => {
+  keys(); fake.postStatus = 'failed';
+  await assert.rejects(schedulePost(cfg(), { accountId: 'a', mediaId: 'm', title: 't', description: 'd', tags: [], publishAt: 'x', key: 'k' }), /quota/);
+  fake.postStatus = 'scheduled'; fake.status = { '/posts': 403 };
+  await assert.rejects(schedulePost(cfg(), { accountId: 'a', mediaId: 'm', title: 't', description: 'd', tags: [], publishAt: 'x', key: 'k' }), /403/);
+  fake.status = {};
+});
