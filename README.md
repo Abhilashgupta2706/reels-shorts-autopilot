@@ -1,0 +1,195 @@
+<div align="center">
+
+# 🎬 shorts-autopilot
+
+**A self-hosted AI agent that writes, animates, reviews and schedules one YouTube Short every day.**
+You bring the look (a style pack); it does the rest, with a free fallback for every step.
+
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=for-the-badge)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Abhilashgupta2706/shorts-autopilot/ci.yml?branch=main&style=for-the-badge&label=CI)](../../actions/workflows/ci.yml)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=for-the-badge)](CONTRIBUTING.md)
+<br/>
+<img src="https://img.shields.io/badge/Node.js-20+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
+<img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
+<img src="https://img.shields.io/badge/ffmpeg-required-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="ffmpeg" />
+
+[How it works](#-how-it-works) · [Quick start](#-quick-start) · [Style packs](#-style-packs-your-look-your-folder) · [Your channel, privately](#-keep-your-channel-private-the-engine-public) · [Contributing](#-contributing) · [Roadmap](#%EF%B8%8F-roadmap)
+
+</div>
+
+---
+
+## ✨ What it does
+
+Every morning, without you:
+
+1. **Finds what works.** It ranks your categories by views per day (videos 2–45 days old, so new and old uploads are compared fairly).
+2. **Picks a topic and writes the Short** in the shape your style asks for: hook, beats, script, title, description, tags.
+3. **Records the voice locally** (Piper), with word-level timings for captions.
+4. **Renders the animation frame by frame** in *your* style pack: any canvas page you write, captured in headless Chromium.
+5. **Adds original sound:** synthesized effects and a beat timed to the cuts. No samples, no licensed music.
+6. **Checks the result:** loudness, black or frozen frames, metadata limits, and a vision model reviewing a 12-frame contact sheet.
+7. **Schedules it** a few hours ahead (your window to cancel) and adds it to the right playlist.
+8. **Handles comments** every 3 hours: drafts or posts answers to real questions.
+
+If the AI is out of quota, it waits for the reset and **continues the same session**. If no AI is available, it falls back
+to a free one, then to you, then to a queue of spare scripts. Every stage saves a checkpoint, so a restart never redoes work.
+
+## 🧠 How it works
+
+```mermaid
+flowchart LR
+  A[analysis<br/>best category] --> B[spec<br/>idea + script as JSON]
+  B --> C[voice<br/>Piper, local]
+  C --> D[render<br/>canvas engine + Chromium]
+  D --> E[audio<br/>SFX + beat + mix]
+  E --> F[QC<br/>checks + contact sheet]
+  F --> G[review<br/>vision model]
+  G --> H[publish<br/>scheduler / API / you]
+  H --> I[comments<br/>every 3 h]
+```
+
+The only creative step is the **spec**: one JSON file with the title, script, screens and metadata
+([example](examples/spec-example.json)). Code does everything after it, using real word timings. The spec comes from the first
+**brain** that works:
+
+| Brain | Cost | Notes |
+|---|---|---|
+| `claude_code` | Claude plan or Anthropic API key | Best quality. One session per video; on a usage limit it waits for the reset and resumes the same session |
+| `gemini` | free tier | Google AI Studio key, no card |
+| `ollama` | free, local | Any open model on your own server |
+| `manual` | free | Sends you a ready-made prompt to paste into any AI, then falls back to a queue of spare specs |
+
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+## 🎨 Style packs: your look, your folder
+
+The engine has **no look of its own**. How a video looks, and what shape its script takes, comes from a
+**style pack**: a folder with a brief for the AI (`prompt.md`), a spec format (`schema.json`), and a `style.js` that
+turns the spec plus real word timings into an animated page. Set `style:` in your config to use one.
+
+- `styles/minimal`, the only style in this repo, is a plain starter: a flat background, one big headline per beat, word-by-word captions and an end card. Copy it and make it yours.
+- Your real style can live in your own private repo (see below), so nobody else gets your look.
+- How to write one: [docs/STYLES.md](docs/STYLES.md).
+
+## 🚀 Quick start
+
+**Requirements:** Linux or macOS, Node 20+, Python 3.10+, ffmpeg.
+
+```bash
+git clone https://github.com/Abhilashgupta2706/shorts-autopilot && cd shorts-autopilot
+npm install
+pip install playwright numpy scipy && python -m playwright install chromium
+npm test   # renders examples/spec-example.json with a placeholder voice → work/test-spec-example/final.mp4
+```
+
+### Run it every day (free Ubuntu server, e.g. Oracle Cloud Always Free)
+
+```bash
+bash deploy/setup.sh   # ffmpeg, Chromium, Piper voice, Claude Code, systemd timers (06:30 daily, comments every 3 h)
+```
+
+Then:
+
+1. `cp config.example.yaml config.yaml` and set your channel, posting times and brain order.
+2. `cp themes/default.json themes/mine.json`, make it yours ([themes/README.md](themes/README.md)), and set `theme:` in the config.
+3. `cp .env.example .env` and add the keys you have. Every key is optional; a missing one only switches off that feature.
+4. Run `npm run youtube-auth` once if you want playlists and comment replies.
+
+| Command | Does |
+|---|---|
+| `npm run daily` | today's Short, from wherever it stopped |
+| `npm run comments` | playlists + comment answers |
+| `npm run status` | today's stage and log |
+| `npm run analyze` | which category is working best |
+| `npm run produce -- my-spec.json` | render a spec without publishing |
+| `npm run probe-uplika` | list your scheduler's MCP tools |
+
+## 🔒 Keep your channel private, the engine public
+
+Put your settings, style and data in a separate **private** repo or folder and point `AGP_HOME` at it. The engine reads
+`config.yaml`, `.env`, your style pack and theme from there, writes jobs and state there, and falls back to its own
+defaults for anything you don't override.
+
+```
+~/yt/shorts-autopilot   ← this repo (public engine)
+~/yt/my-channel         ← config.yaml, .env, styles/my-style/, themes/mine.json, queue/, state/   (private)
+
+AGP_HOME=~/yt/my-channel node ~/yt/shorts-autopilot/src/run.js daily
+```
+
+To run it on GitHub Actions from that private repo, see [deploy/github-actions](deploy/github-actions/README.md).
+
+## 📤 Publishing
+
+| Method | Use when |
+|---|---|
+| Scheduler over MCP (Uplika supported) | Your scheduler gives you an MCP URL and token |
+| YouTube Data API | **Only if your Google Cloud project passed YouTube's API audit.** Uploads from unaudited projects are locked to private |
+| `notify` (Telegram) | Always works: the finished file and metadata are sent to you to post |
+
+## 🤝 Responsible use
+
+Posting every day is easy with this tool. That doesn't make every video worth posting.
+
+- **Keep the review window.** YouTube's rules on inauthentic, repetitive and mass-produced content apply to your channel.
+- **Check facts.** Specs are validated for structure, not truth.
+- **Voices:** Piper voices have different licences; read the voice's `MODEL_CARD` before monetising.
+- **Claude plans:** running a consumer plan unattended may not fit Anthropic's terms; use an API key beyond personal use.
+- **Stay original:** the engine draws everything in code. Don't add third-party clips, logos or copied hooks.
+
+## 🗂️ Project layout
+
+```
+engine/      frame capture, captions alignment, sound effects, beat, mix, metadata: no look of its own
+styles/      style packs: how videos look and how their script is shaped (ships `minimal` only)
+themes/      who videos are from: name, tagline, accent colours
+src/         the agent: run · brain · spec · style · produce · voice · qc · publish · comments · analyze
+docs/        ARCHITECTURE.md · STYLES.md
+deploy/      server setup, systemd timers, GitHub Actions template
+```
+
+## 🛣️ Roadmap
+
+- [ ] Verify the Uplika and YouTube upload paths on live accounts
+- [ ] `npm run doctor` setup check ([#1](../../issues/1))
+- [ ] Kokoro voice ([#4](../../issues/4)) and Hindi narration ([#5](../../issues/5))
+- [ ] More community style packs
+- [ ] Web panel (Firebase): paste specs, watch progress, cancel a post
+- [ ] Long-form (16:9) chapters
+
+## 💡 Contributing
+
+Contributions are welcome, from typo fixes to new voices, publishers and style packs.
+
+1. Pick an issue labelled [`good first issue`](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [`help wanted`](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22), or open one first for bigger ideas.
+2. Fork, branch, and make sure `npm test` still renders the example video.
+3. Open a pull request. CI renders the example Short and attaches its contact sheet.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues: [SECURITY.md](SECURITY.md).
+
+## 👨‍💻 Maintainer
+
+<table>
+<tr>
+<td>
+
+**[Abhilash Gupta](https://abhilash-gupta.web.app/)**: Head of Cloud & Software Architecture, Full Stack Lead (Pune, India).
+Builds scalable cloud, web and Industrial IoT systems with Node.js, Angular and Azure. Runs the
+[AGorithm](https://youtube.com/@AGorithm2706) YouTube channel on this project (with its own private style pack).
+
+<a href="https://abhilash-gupta.web.app/"><img src="https://img.shields.io/badge/Portfolio-000000?style=for-the-badge&logo=firefox&logoColor=white" alt="Portfolio" /></a>
+<a href="https://www.linkedin.com/in/abhilash-gupta-8599b0203/"><img src="https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn" /></a>
+<a href="https://github.com/Abhilashgupta2706"><img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" /></a>
+<a href="https://twitter.com/abhilashgupta27"><img src="https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white" alt="X" /></a>
+<a href="https://youtube.com/@AGorithm2706"><img src="https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube" /></a>
+
+</td>
+</tr>
+</table>
+
+If this project helps you, a ⭐ helps others find it.
+
+## 📄 License
+
+[Apache-2.0](LICENSE) · see [NOTICE](NOTICE). Style packs you write are yours: keep them private or license them as you like.
