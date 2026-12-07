@@ -21,7 +21,8 @@ export async function ask(cfg, job, { deadline, onTimeout }) {
   const { token, chat } = tg(cfg), s = job.s;
   const text = `🎬 ${s.spec.title}\n📅 Goes live ${whenLocal(cfg, new Date(s.slot))}\n\n`
     + `✅ Schedule: it goes to YouTube automatically.\n⏭ Skip: nothing is posted.\n`
-    + `No answer by ${whenLocal(cfg, deadline)} → ${onTimeout === 'skip' ? 'skipped' : 'scheduled anyway'}.`;
+    + `No answer by ${whenLocal(cfg, deadline)} → ${onTimeout === 'skip' ? 'skipped' : 'scheduled anyway'}.\n\n`
+    + `Your answer is picked up at the next check (up to ${cfg.run.runner === 'actions' ? 'the next hourly run' : `${cfg.run.poll_minutes || 20} min`}); I'll confirm here.`;
   const keyboard = { inline_keyboard: [[{ text: '✅ Schedule', callback_data: `ok:${job.date}` }, { text: '⏭ Skip', callback_data: `no:${job.date}` }]] };
   const file = job.f('final.mp4');
   if (fs.existsSync(file) && fs.statSync(file).size < 49e6) {
