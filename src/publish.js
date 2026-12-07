@@ -1,7 +1,7 @@
 // Scheduling the finished Short. Tried in config order:
 //   uplika      : Uplika's MCP server called directly (needs its URL + token). Uplika is a social scheduler; any MCP-capable scheduler can be added the same way.
 //   youtube_api : your own API project. Only when `audited: true` (unaudited uploads are locked private).
-//   notify      : sends you the file + metadata to post yourself (always works).
+//   notify      : sends you the file + metadata on Telegram to post yourself (fails if Telegram isn't set up).
 import fs from 'node:fs';
 import { env } from './lib.js';
 import { fullDescription } from './spec.js';
@@ -68,7 +68,8 @@ async function viaYouTube(cfg, job, meta) {
 }
 
 async function viaNotify(cfg, job, meta) {
-  await tell(cfg, `🎬 Ready to post (couldn't schedule automatically).\nPost at: ${meta.publishAtLocal}\n\nTITLE\n${meta.title}\n\nDESCRIPTION\n${meta.description}\n\nTAGS\n${meta.tags.join(', ')}`, { file: job.f('final.mp4') });
+  const sent = await tell(cfg, `🎬 Ready to post (couldn't schedule automatically).\nPost at: ${meta.publishAtLocal}\n\nTITLE\n${meta.title}\n\nDESCRIPTION\n${meta.description}\n\nTAGS\n${meta.tags.join(', ')}`, { file: job.f('final.mp4') });
+  if (!sent) throw new Error('Telegram did not deliver the video: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (and message the bot once)');
   return { via: 'notify', manual: true };
 }
 

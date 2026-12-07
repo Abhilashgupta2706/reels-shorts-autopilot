@@ -16,9 +16,11 @@ async function firestore(cfg) {
   return fb;
 }
 
+// Returns true only when Telegram confirmed delivery (and the file, if one was given and fits).
 export async function tell(cfg, text, { file } = {}) {
   console.log(`📣 ${text}`);
   const token = env(cfg.notify?.telegram_token_env), chat = env(cfg.notify?.telegram_chat_env);
+  let delivered = false;
   if (token && chat) {
     try {
       if (file && fs.existsSync(file) && fs.statSync(file).size < 49e6) {
@@ -26,20 +28,29 @@ export async function tell(cfg, text, { file } = {}) {
         form.append('chat_id', chat);
         form.append('caption', text.slice(0, 1000));
         form.append('document', new Blob([fs.readFileSync(file)]), path.basename(file));
-        await fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: form });
+        const r = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: form });
+        const j = await r.json().catch(() => ({}));
+        if (!j.ok) throw new Error(`sendDocument: ${j.description || r.status}`);
+        delivered = true;
         if (text.length > 1000) await send(token, chat, text);
-      } else await send(token, chat, text);
+      } else delivered = await send(token, chat, text);
     } catch (e) { console.warn('telegram failed:', e.message); }
   }
   const db = await firestore(cfg);
   if (db) await db.collection('events').add({ at: new Date().toISOString(), text }).catch(() => {});
+  return delivered;
 }
 async function send(token, chat, text) {
-  for (let i = 0; i < text.length; i += 3900)
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  let ok = true;
+  for (let i = 0; i < text.length; i += 3900) {
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ chat_id: chat, text: text.slice(i, i + 3900), disable_web_page_preview: true }),
     });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) { ok = false; console.warn('telegram failed:', j.description || r.status); }
+  }
+  return ok;
 }
 
 // Mirror the job's state for the panel (stage, slot, title, log tail).
