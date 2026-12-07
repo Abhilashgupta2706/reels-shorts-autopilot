@@ -49,7 +49,8 @@ export async function decision(cfg, job) {
   for (const u of updates) {
     last = Math.max(last, u.update_id);
     const q = u.callback_query;
-    if (q && String(q.message?.chat?.id) === String(chat) && q.data?.endsWith(`:${job.date}`)) {
+    const fresh = !q?.message?.date || q.message.date >= asked - 120;   // a button on an older question (same day, earlier video) doesn't count
+    if (q && fresh && String(q.message?.chat?.id) === String(chat) && q.data?.endsWith(`:${job.date}`)) {
       found = { answer: q.data.startsWith('ok:') ? 'yes' : 'no', update: u.update_id };
       await call(token, 'answerCallbackQuery', { callback_query_id: q.id, text: found.answer === 'yes' ? 'Scheduling it' : 'Skipped' }).catch(() => {});
     }

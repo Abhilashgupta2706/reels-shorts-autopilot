@@ -22,6 +22,14 @@ test('✅ / ⏭ buttons for this date count; other dates and other chats do not'
   fake.updates = [tap('no:2030-01-01')]; assert.equal(await decision(cfg(), job()), 'no');
 });
 
+test('a button on an older question (earlier video, same day) does not count', async () => {
+  keys();
+  const old = { update_id: 3, callback_query: { id: 'q3', data: 'ok:2030-01-01', message: { chat: { id: 42 }, date: now() - 3600 } } };
+  fake.updates = [old]; assert.equal(await decision(cfg(), job()), null);
+  fake.updates = [{ ...old, callback_query: { ...old.callback_query, message: { chat: { id: 42 }, date: now() } } }];
+  assert.equal(await decision(cfg(), job()), 'yes');
+});
+
 test('typed answers after the question count; older messages do not', async () => {
   keys();
   for (const t of ['yes', 'Go ahead', 'schedule', 'ok', '✅']) { fake.updates = [msg(t)]; assert.equal(await decision(cfg(), job()), 'yes', t); }
