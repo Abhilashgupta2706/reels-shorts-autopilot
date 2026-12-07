@@ -1,0 +1,17 @@
+name: Bug report
+description: Something broke or produced a bad video
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: "What you expected, and what you got instead." }
+    validations: { required: true }
+  - type: input
+    id: stage
+    attributes: { label: Stage, description: "Where it stopped (see `npm run status`): spec, voice, build, render, audio, qc, review, publish…" }
+  - type: textarea
+    id: log
+    attributes: { label: Log, description: "The last lines of `state/jobs/<date>.json` → log. Remove tokens and personal data.", render: text }
+  - type: input
+    id: env
+    attributes: { label: Environment, description: "OS / CPU (x86 or ARM), Node and Python versions, brain and voice used" }

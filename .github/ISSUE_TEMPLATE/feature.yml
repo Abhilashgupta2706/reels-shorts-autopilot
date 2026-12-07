@@ -1,0 +1,20 @@
+name: Feature or integration
+description: A new voice, brain, publisher, scene helper or theme option
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes: { label: What do you need, and why?, description: "The problem first, then your idea." }
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [brain, voice, style packs, engine, publishing, comments, analysis, deploy, docs, other]
+  - type: checkboxes
+    id: free
+    attributes:
+      label: Fits the project rules
+      options:
+        - label: It works without paid services, or is optional
+        - label: It doesn't bundle third-party media (clips, images, music, fonts)
