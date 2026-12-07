@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-const { youtubeAccount, uploadMedia, schedulePost } = await import('../src/uplika.js');
+const { youtubeAccount, uploadMedia, schedulePost, reschedule, deletePost } = await import('../src/uplika.js');
 
 const video = path.join(home, 'v.mp4'); fs.writeFileSync(video, Buffer.alloc(2048));
 
@@ -33,20 +33,29 @@ test('upload = presign → PUT (no auth header) → complete', async () => {
   assert.equal(calls[1].headers.authorization, undefined);
 });
 
-test('schedule sends publishAt, private until then, and an Idempotency-Key', async () => {
+test('schedule holds the post in Uplika (scheduledAt), public at that time, with an Idempotency-Key', async () => {
   keys(); calls.length = 0;
-  await schedulePost(cfg(), { accountId: 'conn_yt', mediaId: 'med_1', title: 'T'.repeat(150), description: 'd', tags: ['a'], publishAt: '2030-01-01T12:30:00.000Z', key: 'k1' });
+  await schedulePost(cfg(), { accountId: 'conn_yt', mediaId: 'med_1', title: 'T'.repeat(150), description: 'd', tags: ['a'], scheduledAt: '2030-01-01T18:00:00+05:30', key: 'k1' });
   const c = calls.at(-1);
   assert.equal(c.headers['Idempotency-Key'], 'k1');
-  assert.equal(c.body.options.youtube.privacyStatus, 'private');
-  assert.equal(c.body.options.youtube.publishAt, '2030-01-01T12:30:00.000Z');
+  assert.equal(c.body.scheduledAt, '2030-01-01T18:00:00+05:30');
+  assert.equal(c.body.options.youtube.privacyStatus, 'public');
+  assert.equal(c.body.options.youtube.publishAt, undefined);
   assert.equal(c.body.options.youtube.title.length, 100);
+});
+
+test('reschedule = PATCH scheduledAt; delete = DELETE', async () => {
+  keys(); calls.length = 0;
+  await reschedule(cfg(), 'post_1', '2030-01-03T18:00:00+05:30');
+  await deletePost(cfg(), 'post_1');
+  assert.equal(calls[0].method, 'PATCH'); assert.match(calls[0].url, /\/v1\/posts\/post_1$/); assert.equal(calls[0].body.scheduledAt, '2030-01-03T18:00:00+05:30');
+  assert.equal(calls[1].method, 'DELETE'); assert.match(calls[1].url, /\/v1\/posts\/post_1$/);
 });
 
 test('a failed target or an HTTP error is an error, not a success', async () => {
   keys(); fake.postStatus = 'failed';
-  await assert.rejects(schedulePost(cfg(), { accountId: 'a', mediaId: 'm', title: 't', description: 'd', tags: [], publishAt: 'x', key: 'k' }), /quota/);
+  await assert.rejects(schedulePost(cfg(), { accountId: 'a', mediaId: 'm', title: 't', description: 'd', tags: [], scheduledAt: 'x', key: 'k' }), /quota/);
   fake.postStatus = 'scheduled'; fake.status = { '/posts': 403 };
-  await assert.rejects(schedulePost(cfg(), { accountId: 'a', mediaId: 'm', title: 't', description: 'd', tags: [], publishAt: 'x', key: 'k' }), /403/);
+  await assert.rejects(schedulePost(cfg(), { accountId: 'a', mediaId: 'm', title: 't', description: 'd', tags: [], scheduledAt: 'x', key: 'k' }), /403/);
   fake.status = {};
 });

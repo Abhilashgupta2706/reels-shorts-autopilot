@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { env, whenLocal } from './lib.js';
 
-const tg = cfg => ({ token: env(cfg.notify?.telegram_token_env), chat: env(cfg.notify?.telegram_chat_env) });
+export const tg = cfg => ({ token: env(cfg.notify?.telegram_token_env), chat: env(cfg.notify?.telegram_chat_env) });
 export const telegramReady = cfg => { const t = tg(cfg); return !!(t.token && t.chat); };
 
-async function call(token, method, body, form) {
+export async function call(token, method, body, form) {
   const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, form
     ? { method: 'POST', body: form }
     : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });

@@ -27,10 +27,10 @@ async function viaUplika(cfg, job, meta) {
   const accountId = await youtubeAccount(cfg);
   const media = await prepareUplika(cfg, job);
   const res = await schedulePost(cfg, {
-    accountId, mediaId: media.id, title: meta.title, description: meta.description, tags: meta.tags, publishAt: meta.publishAt,
+    accountId, mediaId: media.id, title: meta.title, description: meta.description, tags: meta.tags, scheduledAt: meta.publishAtLocal,
     key: `shorts-autopilot-${job.date}-${meta.publishAt}`,
   });
-  const postId = res.id || res.postId || res.post?.id || null;
+  const postId = res.id || res.postId || res.post?.id || res.data?.id || null;
   job.set({ uplikaPost: postId || 'scheduled' });
   return { via: 'uplika', postId, raw: JSON.stringify(res).slice(0, 500) };
 }

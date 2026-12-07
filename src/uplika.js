@@ -1,5 +1,6 @@
 // Uplika over its REST API (https://uplika.com/en/docs): an API key from Dashboard → API Keys, sent as a bearer token.
-// Video flow: presign → PUT the bytes → complete → POST /posts with options.youtube.publishAt (privacy private until then).
+// Video flow: presign → PUT the bytes → complete → POST /posts with scheduledAt (Uplika holds it until then).
+// Scheduled posts can be moved (PATCH scheduledAt) or deleted (DELETE) until they go out.
 import fs from 'node:fs';
 import { env } from './lib.js';
 
@@ -43,15 +44,27 @@ export async function uploadMedia(cfg, file, { durationMs } = {}) {
   return { id: pre.id, expiresAt: pre.mediaExpiresAt || null };
 }
 
-// Schedule the YouTube post. The Idempotency-Key makes a retry return the first answer instead of posting twice.
-export async function schedulePost(cfg, { accountId, mediaId, title, description, tags, publishAt, key }) {
+// Schedule the post on Uplika's side (scheduledAt): it waits in Uplika (Dashboard → Scheduled) and goes to YouTube
+// at that time, so it can still be deleted or moved without anything reaching YouTube.
+// The Idempotency-Key makes a retry return the first answer instead of posting twice.
+export async function schedulePost(cfg, { accountId, mediaId, title, description, tags, scheduledAt, key }) {
   const res = await api(cfg, 'POST', '/posts', {
-    content: description, accountIds: [accountId], mediaIds: [mediaId],
-    options: { youtube: { title: title.slice(0, 100), tags, privacyStatus: 'private', publishAt } },
+    content: description, accountIds: [accountId], mediaIds: [mediaId], scheduledAt,
+    options: { youtube: { title: title.slice(0, 100), tags, privacyStatus: cfg.publish.privacy || 'public' } },
   }, { 'Idempotency-Key': key });
   const failed = JSON.stringify(res).match(/"status"\s*:\s*"failed"[^}]*"error"\s*:\s*"([^"]+)/);
   if (failed) throw new Error(`uplika post failed: ${failed[1]}`);
   return res;
+}
+
+// Move a scheduled post (same rules as create: 10 minutes to a year out).
+export async function reschedule(cfg, postId, scheduledAt) {
+  return api(cfg, 'PATCH', `/posts/${postId}`, { scheduledAt });
+}
+
+// Delete a post. Scheduled: nothing has gone out. Already sent: Uplika also removes it from the channel.
+export async function deletePost(cfg, postId) {
+  return api(cfg, 'DELETE', `/posts/${postId}`);
 }
 
 export async function probe(cfg) {

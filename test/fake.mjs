@@ -24,6 +24,7 @@ globalThis.fetch = async (url, opts = {}) => {
   if (url.endsWith('/media/presign')) return json({ id: 'med_1', uploadUrl: 'https://upload.test/put', mediaExpiresAt: new Date(Date.now() + 864e5).toISOString() });
   if (url === 'https://upload.test/put') return json({});
   if (url.endsWith('/complete')) return json({});
+  if (/\/posts\/[^/]+$/.test(url) && (opts.method === 'PATCH' || opts.method === 'DELETE')) return json({ id: url.split('/').pop(), ok: true });
   if (url.endsWith('/posts')) return json({ id: 'post_1', targets: [{ status: fake.postStatus, ...(fake.postStatus === 'failed' ? { error: 'quota' } : {}) }] }, 202);
   throw new Error(`unexpected fetch ${url}`);
 };

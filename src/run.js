@@ -18,6 +18,7 @@ import { qc } from './qc.js';
 import { publish, probeUplika, prepareUplika } from './publish.js';
 import { uplikaKey } from './uplika.js';
 import { ask, decision, say, telegramReady } from './approve.js';
+import { manage, announce } from './manage.js';
 import { runComments, housekeeping } from './comments.js';
 import { tell, mirror } from './notify.js';
 import { authorize } from './youtube.js';
@@ -27,7 +28,7 @@ class Fatal extends Error {}
 
 function nextSlot(cfg) {
   const lead = Date.now() + (cfg.run.lead_hours ?? 3) * 36e5;
-  const used = new Set(ledger.all().map(r => new Date(r.slot).getTime()));
+  const used = new Set(ledger.all().filter(r => !r.deleted).map(r => new Date(r.slot).getTime()));
   const l = local(cfg);
   for (let k = 0; k < 9; k++) {
     const day = new Date(Date.UTC(l.y, l.mo - 1, l.d + k));
@@ -104,7 +105,9 @@ async function step(cfg, job) {
         const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
       }
       const res = await publish(cfg, job);
-      ledger.add({ date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, via: res.via, postId: res.postId || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent });
+      const row = { date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, via: res.via, postId: res.postId || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
+      ledger.add(row);
+      if (res.via === 'uplika' && await announce(cfg, row, { file: job.f('contact.jpg') })) return job.done('publish', { publish: res });
       if (!res.manual) await tell(cfg, `✅ Scheduled "${s.spec.title}" for ${s.slotIso} via ${res.via} (brain: ${s.brain}).\nCancel before then if you don't like it.${s.qc?.warnings?.length ? `\nQC notes: ${s.qc.warnings.join('; ')}` : ''}`, { file: job.f('contact.jpg') });
       return job.done('publish', { publish: res });
     }
@@ -126,10 +129,11 @@ function carryClaude(cfg, dir) {
 }
 
 async function daily(cfg) {
+  await manage(cfg).catch(e => console.warn('manage:', e.message));   // 🗑 / ⏩ answers for posts already scheduled
   const date = today(cfg), job = new Job(cfg, date);
   if (job.stage === 'done' || job.s.failed) return console.log(`${date}: ${job.s.failed ? 'failed earlier: ' + job.s.failed : 'done'}`);
   const l = local(cfg), giveUp = atLocal(cfg, l.y, l.mo, l.d, cfg.run.give_up_at || '21:00');
-  if (job.s.waitUntil && new Date(job.s.waitUntil) > new Date() && cfg.run.runner === 'actions') return console.log(`waiting until ${job.s.waitUntil}`);
+  if (job.s.waitUntil && new Date(job.s.waitUntil) > new Date() && cfg.run.runner === 'actions' && process.env.AGP_FORCE !== '1') return console.log(`waiting until ${job.s.waitUntil}`);
   carryClaude(cfg, 'in');
   // a fresh machine (GitHub Actions) has no work files: redo production from the voice, keeping the spec
   const needs = { build: 'captions.json', render: job.s.build?.html || 'short.html', audio: 'silent.mp4', qc: 'final.mp4', review: 'final.mp4', approve: 'final.mp4', publish: 'final.mp4' };
@@ -200,7 +204,7 @@ const [cmd, arg, ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.concat(arg || []).filter(x => x.startsWith('--')).map(x => x.slice(2).split('=')));
 switch (cmd) {
   case 'daily': await daily(cfg); break;
-  case 'comments': await runComments(cfg); break;
+  case 'comments': await manage(cfg).catch(e => console.warn('manage:', e.message)); await runComments(cfg); break;
   case 'produce': await produce(cfg, path.resolve(process.env.AGP_CWD || process.cwd(), arg), flags); break;
   case 'analyze': { const j = new Job(cfg, `analyze-${today(cfg)}`); console.log(await analyze(cfg, j)); break; }
   case 'status': { const j = readJSON(h('state', 'jobs', `${today(cfg)}.json`)); console.log(j ? `${j.date} · ${j.stage} · ${j.spec?.title || ''}\n${j.log.slice(-15).join('\n')}` : 'no job today yet'); break; }
