@@ -1,0 +1,118 @@
+# Troubleshooting
+
+Find the symptom, read the likely cause, apply the fix. Most answers are in today's job log:
+`state/jobs/<date>.json` → `log`, in your private repo. If your problem isn't here, open an issue with that log
+(remove anything private) and add the fix to this page in your pull request.
+
+## Quick checks (2 minutes)
+
+```bash
+gh secret list -R you/my-channel                     # are all keys there? names spelled exactly?
+gh run list -R you/my-channel --limit 5              # did runs happen, and did they pass?
+gh run view --log-failed -R you/my-channel | tail -40   # why the last failed run failed
+```
+
+## Telegram
+
+### I tapped ✅ and nothing happened
+- **Cause:** on GitHub Actions nothing is listening between runs. Your tap is stored by Telegram and read at
+  the next hourly check-in. A run started while the job is still "waiting" (shown by `waitUntil` in the job
+  file) skips itself.
+- **Fix:** wait for the next check-in at :30, or start a run once `waitUntil` has passed. Typing `yes` works
+  the same way.
+
+### No message at all
+1. Check whether the run happened: `gh run list`. If there were no runs, the workflow is disabled (**Actions**
+   tab → enable it), or Actions minutes are used up.
+2. If the run passed but nothing arrived, `TELEGRAM_CHAT_ID` is missing or wrong. A run can render a video
+   without it. You must also have pressed **Start** in the bot and sent it a message once.
+3. Find your chat id again: see [deploy/github-actions](../deploy/github-actions/README.md) (the `getUpdates`
+   command). `{"ok":true,"result":[]}` means the bot hasn't seen a message from you yet.
+
+### `telegram sendVideo: Bad Request: chat not found`
+The chat id is wrong, or you never pressed **Start** in the bot.
+
+### `401 Unauthorized` from Telegram
+The bot token is wrong or was revoked in @BotFather. Set `TELEGRAM_BOT_TOKEN` again.
+
+## Scheduling (Uplika)
+
+### Nothing gets scheduled in Uplika
+Read the job log for `publish uplika failed: …`:
+
+| Log says | Fix |
+|---|---|
+| `no UPLIKA_TOKEN` | Add the secret: Uplika → Dashboard → API Keys |
+| `→ 401` | The key is wrong or revoked. Make a new one. |
+| `→ 403` | The key lacks `posts:write`, or doesn't cover the workspace that holds the YouTube connection |
+| `no YouTube account found` | Connect YouTube in Uplika → Connections. If there are several, set `publish.uplika.account_id` (`npm run probe-uplika` lists them). |
+| `media_not_uploaded` / `presign` errors | A temporary upload problem. The next run retries. If it keeps failing, delete `uplikaMedia` from the job file. |
+| `uplika post failed: …` | Uplika or YouTube refused the post: a quota (posts per day), or the title or description. The text after `failed:` says which. |
+
+Also check that the state shows `approval.decision: "yes"` or `"timeout"`. If the job is still at `stage:
+approve`, it hasn't been answered yet.
+
+### It posted twice
+It shouldn't: the job stores `uplikaPost`, and each post carries an `Idempotency-Key`. If it happened, the job
+file was deleted after a successful post and the day was run again. Delete the duplicate in Uplika.
+
+### Test your key without posting
+```bash
+read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.sh probe-uplika; unset UPLIKA_TOKEN
+```
+
+## The script (brains)
+
+| Log says | Cause | Fix |
+|---|---|---|
+| `claude CLI not installed or not logged in` | No `CLAUDE_CODE_OAUTH_TOKEN` (Actions), or not logged in (VM) | `claude setup-token`, then set the secret; on a VM, run `claude` once |
+| `claude failed: … 401` / `invalid token` | The token expired (1 year) or was revoked | Make a new one with `claude setup-token` |
+| `⏸ … limit` then `Claude limit resets too late → next brain` | Out of Claude usage | Nothing to do: Gemini takes over |
+| `Gemini free quota used up` | Gemini's daily free limit | Nothing to do: the manual path, then the queue, takes over |
+| `every brain failed today` | All brains failed and the queue is empty | Add spare specs to `queue/`, or answer the ✍️ message |
+| `spec still invalid after 2 fixes` | The AI kept breaking the style's format | Usually a one-off. If it repeats, tighten the style's `prompt.md`. |
+
+## Making the video
+
+| Log says | Cause | Fix |
+|---|---|---|
+| `voice model missing` | The Piper model wasn't downloaded | VM: `bash deploy/setup.sh`. Actions: the workflow downloads it; re-run. |
+| `renderer page failed` | The style's page threw a JS error | Run `npm run produce -- spec.json` locally and read the error. If a custom scene broke it, the engine retries without it. |
+| `qc failed: … black frames / frozen / loudness` | A broken render or silent audio | Re-run. If it repeats, render the same spec locally and watch `final.mp4`. |
+| `qc warnings: duration 75 s` | Only a warning: the script is longer than the target | Lower `words` in the style's `style.json` |
+| `work files missing on this machine` | A fresh CI machine. The video is rebuilt from the saved spec. | Nothing; this is expected on Actions |
+
+## Timing and slots
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The video is for tomorrow, not today | Today's slot was already taken (in the ledger) or less than `lead_hours` away | Expected. Lower `run.lead_hours` if you want same-day posts closer to the slot. |
+| `no free slot in the next 9 days` | Every slot in the ledger is taken, or `schedule:` is empty | Check `schedule:`. Remove stale rows from `state/ledger.json` if you reset things. |
+| `still waiting at the 21:00 cut-off` | It waited all day (usage limit or manual spec) | The day is skipped. Tomorrow starts fresh. |
+| `failed earlier: …` and nothing runs | The day already failed. Each day gets one job. | Delete `state/jobs/<today>.json` to retry today |
+
+## GitHub Actions
+
+| Symptom | Fix |
+|---|---|
+| Runs don't start at all | **Actions** tab → is the `autopilot` workflow enabled? Is the repo out of minutes (Settings → Billing)? |
+| `Save state` fails with `rejected` | Two runs overlapped. The next run pulls and retries. If it repeats, `git pull` the repo once and check for conflicts. |
+| A secret isn't seen | Names are case-sensitive and must match exactly (`GEMINI_API_KEY`, not the key itself) |
+
+## Laptop (WSL)
+
+| Symptom | Fix |
+|---|---|
+| `The token '&&' is not a valid statement separator` | You're in PowerShell. Open **Ubuntu** (`wsl -d Ubuntu-24.04`). |
+| `Author identity unknown` on commit | `git config --global user.name "…"` and `user.email "…"` once |
+| `explorer.exe` opens the wrong folder | The folder doesn't exist yet. Run `ls work` to see the real name. |
+| `piper: command not found` | Activate the venv: `source ~/yt/shorts-autopilot/.venv/bin/activate` |
+
+## Start over cleanly
+
+```bash
+# in your private repo: forget all jobs and the list of past videos (the engine and settings stay)
+git rm -r -q --ignore-unmatch state/jobs state/ledger.json state/claude-projects && git commit -m "state: start fresh" && git push
+```
+
+This also forgets which topics were used, so they may repeat.

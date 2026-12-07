@@ -9,20 +9,31 @@ before the next starts, so a crash, reboot or usage limit resumes at the right p
 |---|---|---|
 | `slot` | run.js | the next posting time at least `lead_hours` away that isn't taken |
 | `analysis` | analyze.js | best category by views/day (videos 2–45 days old), titles to avoid, a related video |
-| `spec` | brain.js | `spec.json`, validated by `spec.js` (schema + word count + content rules) |
+| `spec` | brain.js | `spec.json`, validated by `spec.js` (schema + word count + content rules). Your input wins: `inbox/<date>.json` is used as-is; an idea (Telegram `idea: …`, `inbox/<date>.txt`, `inbox/next.txt`) becomes the topic |
 | `voice` | voice.js | `speech.wav`, `words.json`, then `captions.json` + `hl.json` (engine scripts) |
 | `build` | the style pack's `build()` | `short.html` (a page that draws any frame) + sound cues |
 | `render` | produce.js | frames → `silent.mp4` (resumable: existing frames are skipped) |
 | `audio` | produce.js | SFX + original beat + mix → `final.mp4`, `cover.png`, `source.zip` |
 | `qc` | qc.js | checks + `contact.jpg` |
 | `review` | brain.js | a vision model reads the contact sheet |
-| `publish` | publish.js | scheduled post (adapter chain) + ledger row |
+| `approve` | approve.js | uploads the video to the scheduler, sends it to you on Telegram with ✅ / ⏭, then waits for the answer (or the deadline) across runs |
+| `publish` | publish.js + uplika.js | scheduled post (adapter chain: Uplika REST → YouTube API → Telegram hand-off) + ledger row |
 | `post` | comments.js | playlist (the comments job finishes it later if YouTube isn't ready) |
 
 Two kinds of failure:
 - **`Wait`** (a usage limit, waiting for your spec): the job sleeps until the given time (`runner: vm`) or
   exits and lets the next cron run continue (`runner: actions`).
 - **Errors**: the stage is retried up to `max_attempts_per_stage` times, then you get an alert.
+
+On a fresh machine (every GitHub Actions run), work files are gone. The job goes back to `voice` and rebuilds
+from the saved spec, unless the video is already uploaded to the scheduler: then `approve` and `publish` need
+no file.
+
+## What the user sees
+
+Every message the bot can send, and what to do about it, is in [OPERATIONS.md](OPERATIONS.md). Failures and
+fixes are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md). If you add a message, a stage or a failure mode, add it
+there too.
 
 ## Why a spec
 

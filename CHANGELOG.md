@@ -9,4 +9,7 @@
 - Voices: Piper (local), Edge (optional), placeholder test voice
 - Publishing: Uplika REST API with an API key, YouTube Data API (audited projects only), Telegram hand-off (fails loudly if not delivered)
 - Approval: the video arrives on Telegram with ✅ Schedule / ⏭ Skip (or reply yes/no); on timeout it publishes or skips, as configured
+- Your idea first: send the bot `idea: <topic>`, or use `inbox/next.txt`, `inbox/<date>.txt` or a full `inbox/<date>.json`
 - Comments job: playlists, drafted or automatic answers to questions
+- Unit tests (`npm run test:unit`) with fake Telegram + Uplika servers
+- Docs: OPERATIONS.md (a normal day, every bot message, taking control) and TROUBLESHOOTING.md
