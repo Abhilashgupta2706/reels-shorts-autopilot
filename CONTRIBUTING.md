@@ -1,6 +1,7 @@
 # Contributing
 
-Thanks for helping. This project is small, so the process is short.
+Thanks for helping. This project is small, so the process is short. Using an AI assistant? Have it read
+[AGENTS.md](AGENTS.md) first.
 
 ## Set up
 
