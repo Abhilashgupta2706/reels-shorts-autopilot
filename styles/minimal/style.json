@@ -1,0 +1,6 @@
+{
+  "name": "minimal",
+  "description": "Starter style: flat background, one big kinetic headline per beat, word-by-word captions, end card. Copy it to make your own.",
+  "words": [90, 190],
+  "cover_time": 1.2
+}

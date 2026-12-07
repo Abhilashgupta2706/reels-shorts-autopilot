@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "required": ["beats"],
+  "properties": {
+    "beats": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["headline", "narration"],
+        "properties": {
+          "headline": { "type": "string", "minLength": 2, "maxLength": 42 },
+          "kicker": { "type": "string", "maxLength": 24 },
+          "narration": { "type": "string", "minLength": 5 }
+        }
+      }
+    },
+    "outro": { "type": "string" }
+  }
+}
