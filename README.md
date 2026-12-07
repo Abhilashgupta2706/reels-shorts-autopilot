@@ -187,6 +187,7 @@ styles/      style packs: how videos look and how their script is shaped (ships 
 themes/      who videos are from: name, tagline, accent colours
 src/         the agent: run · brain · spec · style · produce · voice · qc · approve · publish · uplika · comments · analyze
 docs/        OPERATIONS.md · TROUBLESHOOTING.md · ARCHITECTURE.md · STYLES.md
+AGENTS.md    the map + rules for AI assistants (and humans) changing the engine
 test/        unit tests with fake Telegram + Uplika (npm run test:unit)
 deploy/      server setup, systemd timers, GitHub Actions template
 ```
@@ -211,6 +212,9 @@ Contributions are welcome, from typo fixes to new voices, publishers and style p
 3. Open a pull request. CI renders the example Short and attaches its contact sheet.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues: [SECURITY.md](SECURITY.md).
+
+**Working with an AI assistant?** Point it at [AGENTS.md](AGENTS.md) (Claude Code and Gemini CLI load it
+automatically through `CLAUDE.md` / `GEMINI.md`). It has the map, the commands and the rules a change must follow.
 
 ## 👨‍💻 Maintainer
 
