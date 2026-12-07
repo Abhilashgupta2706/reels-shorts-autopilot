@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig, Job, ledger, today, local, atLocal, isoLocal, sleep, Wait, p, h, readJSON, writeJSON } from './lib.js';
+import { loadConfig, Job, ledger, today, local, atLocal, isoLocal, whenLocal, sleep, Wait, p, h, readJSON, writeJSON } from './lib.js';
 import { analyze } from './analyze.js';
 import { writeSpec, reviewSheet } from './brain.js';
 import { check as checkSpec } from './spec.js';
@@ -15,7 +15,9 @@ import { loadStyle, style } from './style.js';
 const check = spec => checkSpec(spec, style());
 import { stageVoice, stageBuild, stageRender, stageAudio } from './produce.js';
 import { qc } from './qc.js';
-import { publish, probeUplika } from './publish.js';
+import { publish, probeUplika, prepareUplika } from './publish.js';
+import { uplikaKey } from './uplika.js';
+import { ask, decision, say, telegramReady } from './approve.js';
 import { runComments, housekeeping } from './comments.js';
 import { tell, mirror } from './notify.js';
 import { authorize } from './youtube.js';
@@ -76,6 +78,27 @@ async function step(cfg, job) {
       }
       return job.done('review');
     }
+    case 'approve': {                       // your OK on Telegram before scheduling (needs Uplika + Telegram)
+      const A = cfg.approval || {};
+      if (!A.enabled || !uplikaKey(cfg) || !telegramReady(cfg)) return job.done('approve', { approval: { decision: 'not asked' } });
+      const l = local(cfg), endOfDay = atLocal(cfg, l.y, l.mo, l.d, A.latest || '23:00');
+      const deadline = new Date(Math.min(new Date(s.slot) - (A.hours_before_slot ?? 2) * 36e5, endOfDay));
+      if (!s.approval?.askedAt) {
+        await prepareUplika(cfg, job);       // upload now, so later runs (fresh CI machines) need no video file
+        await ask(cfg, job, { deadline, onTimeout: A.on_timeout });
+        job.set({ approval: { askedAt: new Date().toISOString(), deadline: deadline.toISOString() } });
+        job.note(`asked for your OK on Telegram (deadline ${isoLocal(cfg, deadline)})`);
+      }
+      const d = await decision(cfg, job);
+      if (d === 'yes') { await say(cfg, `👍 Scheduling "${s.spec.title}" for ${whenLocal(cfg, new Date(s.slot))}.`); return job.done('approve', { approval: { ...s.approval, decision: 'yes', at: new Date().toISOString() } }); }
+      if (d === 'no') { await say(cfg, `⏭ Skipped "${s.spec.title}". Nothing will be posted for ${whenLocal(cfg, new Date(s.slot))}.`); job.set({ approval: { ...s.approval, decision: 'no' } }); throw new Fatal('skipped by you on Telegram'); }
+      if (Date.now() >= new Date(s.approval.deadline).getTime()) {
+        if (A.on_timeout === 'skip') { await say(cfg, `⏭ No answer, so "${s.spec.title}" was skipped.`); throw new Fatal('no answer on Telegram by the deadline (on_timeout: skip)'); }
+        await say(cfg, `⏰ No answer, so "${s.spec.title}" is being scheduled as planned.`);
+        return job.done('approve', { approval: { ...s.approval, decision: 'timeout' } });
+      }
+      throw new Wait('waiting for your OK on Telegram', new Date(Math.min(Date.now() + (cfg.run.poll_minutes || 20) * 60000, new Date(s.approval.deadline).getTime())));
+    }
     case 'publish': {
       if (new Date(s.slot) - Date.now() < 15 * 60000) {           // slot too close now → next free one
         const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
@@ -109,8 +132,9 @@ async function daily(cfg) {
   if (job.s.waitUntil && new Date(job.s.waitUntil) > new Date() && cfg.run.runner === 'actions') return console.log(`waiting until ${job.s.waitUntil}`);
   carryClaude(cfg, 'in');
   // a fresh machine (GitHub Actions) has no work files: redo production from the voice, keeping the spec
-  const needs = { build: 'captions.json', render: job.s.build?.html || 'short.html', audio: 'silent.mp4', qc: 'final.mp4', review: 'final.mp4', publish: 'final.mp4' };
-  if (needs[job.stage] && !fs.existsSync(job.f(needs[job.stage]))) {
+  const needs = { build: 'captions.json', render: job.s.build?.html || 'short.html', audio: 'silent.mp4', qc: 'final.mp4', review: 'final.mp4', approve: 'final.mp4', publish: 'final.mp4' };
+  const uploaded = job.s.uplikaMedia && ['approve', 'publish'].includes(job.stage) && (job.s.approval?.askedAt || job.stage === 'publish');
+  if (needs[job.stage] && !uploaded && !fs.existsSync(job.f(needs[job.stage]))) {
     writeJSON(job.f('spec.json'), job.s.spec);
     job.back('voice', 'work files missing on this machine');
   }

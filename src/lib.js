@@ -66,6 +66,11 @@ export function isoLocal(cfg, date) {           // 2026-12-07T18:00:00+05:30
   const l = local(cfg, date), z = n => String(n).padStart(2, '0');
   return `${l.y}-${z(l.mo)}-${z(l.d)}T${z(l.h)}:${z(l.mi)}:00${cfg.channel.tz_offset}`;
 }
+export function whenLocal(cfg, date) {          // Tue 8 Dec, 18:00
+  const l = local(cfg, date), z = n => String(n).padStart(2, '0');
+  const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][l.dow]} ${l.d} ${M[l.mo - 1]}, ${z(l.h)}:${z(l.mi)}`;
+}
 export const today = cfg => { const l = local(cfg), z = n => String(n).padStart(2, '0'); return `${l.y}-${z(l.mo)}-${z(l.d)}`; };
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -79,7 +84,7 @@ export const readJSON = (f, d = null) => { try { return JSON.parse(fs.readFileSy
 export const writeJSON = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 1)); };
 
 // ---------- job state (one job per day) ----------
-export const STAGES = ['slot', 'analysis', 'spec', 'voice', 'build', 'render', 'audio', 'qc', 'review', 'publish', 'post', 'done'];
+export const STAGES = ['slot', 'analysis', 'spec', 'voice', 'build', 'render', 'audio', 'qc', 'review', 'approve', 'publish', 'post', 'done'];
 export class Job {
   constructor(cfg, date) {
     this.cfg = cfg; this.date = date;
