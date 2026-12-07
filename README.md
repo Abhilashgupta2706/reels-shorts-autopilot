@@ -13,7 +13,7 @@ You bring the look (a style pack); it does the rest, with a free fallback for ev
 <img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
 <img src="https://img.shields.io/badge/ffmpeg-required-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="ffmpeg" />
 
-[How it works](#-how-it-works) · [Quick start](#-quick-start) · [Accounts & keys](#-accounts-and-keys-you-need) · [Style packs](#-style-packs-your-look-your-folder) · [Your channel, privately](#-keep-your-channel-private-the-engine-public) · [Contributing](#-contributing) · [Roadmap](#%EF%B8%8F-roadmap)
+[How it works](#-how-it-works) · [Quick start](#-quick-start) · [Accounts & keys](#-accounts-and-keys-you-need) · [Daily use](docs/OPERATIONS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Style packs](#-style-packs-your-look-your-folder) · [Your channel, privately](#-keep-your-channel-private-the-engine-public) · [Contributing](#-contributing) · [Roadmap](#%EF%B8%8F-roadmap)
 
 </div>
 
@@ -31,6 +31,8 @@ Every morning, without you:
 6. **Checks the result:** loudness, black or frozen frames, metadata limits, and a vision model reviewing a 12-frame contact sheet.
 7. **Asks you on Telegram** (✅ Schedule / ⏭ Skip), then **schedules it** and adds it to the right playlist.
 8. **Handles comments** every 3 hours: drafts or posts answers to real questions.
+
+Want a say? Send the bot `idea: how DNS works` and that day's video is about your topic.
 
 If the AI is out of quota, it waits for the reset and **continues the same session**. If no AI is available, it falls back
 to a free one, then to you, then to a queue of spare scripts. Every stage saves a checkpoint, so a restart never redoes work.
@@ -135,6 +137,15 @@ How the pieces connect:
 Check the free limits of each service yourself, because they change. For example, Uplika's YouTube posting has a daily
 post cap per workspace.
 
+## 📅 Day to day
+
+Each morning the video arrives on Telegram with **✅ Schedule / ⏭ Skip**. Tap one; that's the whole job.
+
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) covers a normal day, every message the bot can send and what to do
+  about it, how to give it your idea, and how to pause, skip or redo.
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) goes symptom → cause → fix, for Telegram, scheduling,
+  brains, rendering, GitHub Actions and WSL.
+
 ## 🔒 Keep your channel private, the engine public
 
 Put your settings, style and data in a separate **private** repo or folder and point `AGP_HOME` at it. The engine reads
@@ -174,14 +185,17 @@ Posting every day is easy with this tool. That doesn't make every video worth po
 engine/      frame capture, captions alignment, sound effects, beat, mix, metadata: no look of its own
 styles/      style packs: how videos look and how their script is shaped (ships `minimal` only)
 themes/      who videos are from: name, tagline, accent colours
-src/         the agent: run · brain · spec · style · produce · voice · qc · publish · comments · analyze
-docs/        ARCHITECTURE.md · STYLES.md
+src/         the agent: run · brain · spec · style · produce · voice · qc · approve · publish · uplika · comments · analyze
+docs/        OPERATIONS.md · TROUBLESHOOTING.md · ARCHITECTURE.md · STYLES.md
+test/        unit tests with fake Telegram + Uplika (npm run test:unit)
 deploy/      server setup, systemd timers, GitHub Actions template
 ```
 
 ## 🛣️ Roadmap
 
 - [ ] Verify the Uplika and YouTube upload paths on live accounts
+- [ ] Instant ✅ / ⏭ on GitHub Actions through a Telegram webhook (today an answer waits for the next hourly run)
+- [ ] CI runs `npm run test:unit` on every pull request
 - [ ] `npm run doctor` setup check ([#1](../../issues/1))
 - [ ] Kokoro voice ([#4](../../issues/4)) and Hindi narration ([#5](../../issues/5))
 - [ ] More community style packs
@@ -193,7 +207,7 @@ deploy/      server setup, systemd timers, GitHub Actions template
 Contributions are welcome, from typo fixes to new voices, publishers and style packs.
 
 1. Pick an issue labelled [`good first issue`](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [`help wanted`](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22), or open one first for bigger ideas.
-2. Fork, branch, and make sure `npm test` still renders the example video.
+2. Fork, branch, and make sure `npm run test:unit` passes and `npm test` still renders the example video.
 3. Open a pull request. CI renders the example Short and attaches its contact sheet.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues: [SECURITY.md](SECURITY.md).
