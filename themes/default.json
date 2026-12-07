@@ -1,0 +1,8 @@
+{
+  "name": "Your Channel",
+  "handle": "@yourchannel",
+  "url": "youtube.com/@yourchannel",
+  "tagline": "how the tech you use actually works",
+  "accents": ["blue", "green", "amber", "violet"],
+  "colors": {}
+}

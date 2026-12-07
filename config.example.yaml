@@ -1,0 +1,109 @@
+# shorts-autopilot config. Copy to config.yaml and edit. Everything the agent does is decided here.
+# Secrets never go in this file: they come from environment variables (see .env.example).
+
+style: styles/minimal          # HOW videos look: a style pack folder (see docs/STYLES.md). Yours can live in AGP_HOME.
+theme: themes/default.json     # WHO they are from: name, tagline, colours (see themes/README.md)
+
+channel:
+  name: Autopilot              # also in the theme; the theme wins for visuals
+  handle: "@yourchannel"       # used to read your channel's stats
+  promise: how the tech you use actually works
+  audience: developers, CS students and curious tech users
+  voice: a calm, sharp senior engineer; no hype or buzzwords
+  tz_offset: "+05:30"          # your posting time zone as a fixed offset (no DST handling)
+  pillars:                     # used to group your past videos into categories
+    1: { name: "AI/LLM internals", keywords: [ai, llm, gpt, claude, token, model, prompt, embedding, rag, agent] }
+    2: { name: "App and web mechanics", keywords: [browser, cache, cookie, dns, http, app, web, login, password, wifi] }
+    3: { name: "System design and scaling", keywords: [scale, scaling, system design, load, queue, shard, database, million] }
+    4: { name: "Cloud and backend", keywords: [cloud, azure, aws, server, backend, api, docker, kubernetes, serverless] }
+    5: { name: "AI built it, here's what it skipped", keywords: [vibe, vibe coding, ai built, skipped, production, security] }
+
+
+# Posting times per weekday (in tz_offset). Remove a day to skip it.
+schedule:
+  sun: "11:30"
+  mon: "18:00"
+  tue: "18:00"
+  wed: "18:00"
+  thu: "17:30"
+  fri: "18:00"
+  sat: "12:00"
+
+run:
+  runner: vm                   # vm = always-on server (waits inside the run) · actions = GitHub Actions (re-run by cron)
+  lead_hours: 3                # schedule at least this far ahead = your window to cancel
+  give_up_at: "21:00"          # nothing ready by then → skip the day and alert you
+  max_attempts_per_stage: 3
+  poll_minutes: 20             # how often to re-check while waiting (limits, manual input)
+
+# The "brain" writes the idea + script. Tried in this order; the first one that works wins.
+brain:
+  order: [claude_code, gemini, ollama, manual]
+  claude_code:
+    model: sonnet              # works with a Claude subscription login OR ANTHROPIC_API_KEY (pay per use)
+    on_limit: wait             # wait = sleep until the usage reset and resume the SAME session · fallback = go to the next brain
+    max_wait_hours: 6          # longer than this (e.g. weekly limit) → use the next brain instead
+    write_custom_scene: true   # if the style supports it (style.json → claude_note), Claude may write a richer scene
+  gemini:
+    model: gemini-flash-latest # free tier model alias; change if Google renames it
+    api_key_env: GEMINI_API_KEY
+  ollama:
+    url: http://127.0.0.1:11434
+    model: qwen3:8b
+  manual:
+    inbox: inbox               # drop <YYYY-MM-DD>.json here (or paste it in the panel)
+    wait_until: "11:00"        # after this, use the backup queue in ./queue
+
+voice:
+  order: [piper, test]         # add `edge` only if you accept its unofficial endpoint · test = placeholder, never published
+  piper:
+    model: voices/en_US-hfc_male-medium.onnx   # check the voice's MODEL_CARD licence before monetising
+    sentence_gap: 0.18
+  edge:
+    voice: en-US-AndrewNeural  # unofficial endpoint: may stop working or break terms; off by default if you remove it
+    rate: "+4%"
+
+review:
+  enabled: true                # brain looks at the contact sheet before posting (Claude or Gemini only)
+  block_on_fail: false         # false = schedule anyway and alert you (you still have the lead_hours window)
+
+publish:
+  order: [uplika, youtube_api, notify]
+  privacy: public
+  category_id: "28"            # Science & Technology
+  uplika:
+    url_env: UPLIKA_MCP_URL    # Uplika's MCP server URL, if it gives you one
+    token_env: UPLIKA_TOKEN
+    workspace_id: ""           # from Uplika's list_accounts
+    account_id: ""
+  youtube_api:
+    audited: false             # set true ONLY after Google approves your API project (else uploads get locked private)
+  notify: {}                   # last resort: sends you the finished video + metadata to post by hand
+
+youtube:                       # read access + playlists + comments (works without the upload audit)
+  api_key_env: YOUTUBE_API_KEY
+  oauth_client_env: YOUTUBE_OAUTH_CLIENT   # JSON of the OAuth client (Desktop app)
+  oauth_token_env: YOUTUBE_OAUTH_TOKEN     # JSON token made by `npm run youtube-auth`
+
+playlists:                     # pillar → playlist id (leave empty to skip)
+  1: ""
+  2: ""
+  3: ""
+  4: ""
+  5: ""
+
+comments:
+  enabled: true
+  days_back: 14
+  max_replies_per_run: 20
+  questions: draft             # auto = brain replies · draft = send the draft to you · off
+
+analysis:
+  recent_videos: 30
+  min_videos_per_pillar: 3
+
+notify:
+  telegram_token_env: TELEGRAM_BOT_TOKEN
+  telegram_chat_env: TELEGRAM_CHAT_ID
+  firestore: false             # true = mirror status to Firebase for the web panel
+  firebase_service_account_env: FIREBASE_SERVICE_ACCOUNT

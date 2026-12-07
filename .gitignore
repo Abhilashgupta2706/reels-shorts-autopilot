@@ -1,0 +1,14 @@
+node_modules/
+.venv/
+.env
+config.yaml
+work/
+voices/
+state/*
+!state/.gitkeep
+inbox/*.json
+queue/*.json
+queue/*.used
+themes/*.private.json
+*.mp4
+package-lock.json

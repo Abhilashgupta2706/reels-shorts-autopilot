@@ -1,0 +1,13 @@
+[Unit]
+Description=shorts-autopilot: daily Short
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__DIR__
+Environment=PATH=__DIR__/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=AGP_HOME=__HOME__
+ExecStart=/usr/bin/node src/run.js daily
+TimeoutStartSec=18h

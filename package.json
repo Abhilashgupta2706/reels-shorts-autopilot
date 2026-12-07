@@ -1,0 +1,45 @@
+{
+  "name": "shorts-autopilot",
+  "version": "1.0.0",
+  "description": "Self-hosted autopilot that writes, renders, reviews and schedules one code-animated YouTube Short a day, with free fallbacks for every step.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "daily": "node src/run.js daily",
+    "comments": "node src/run.js comments",
+    "analyze": "node src/run.js analyze",
+    "status": "node src/run.js status",
+    "produce": "node src/run.js produce",
+    "probe-uplika": "node src/run.js probe-uplika",
+    "youtube-auth": "node src/run.js youtube-auth",
+    "test": "node src/run.js produce examples/spec-example.json --voice=test"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "yaml": "^2.8.1"
+  },
+  "optionalDependencies": {
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "firebase-admin": "^13.5.0",
+    "googleapis": "^160.0.0"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Abhilashgupta2706/shorts-autopilot"
+  },
+  "keywords": [
+    "youtube-shorts",
+    "automation",
+    "video-generation",
+    "claude-code",
+    "gemini",
+    "ollama",
+    "tts",
+    "canvas",
+    "self-hosted"
+  ]
+}

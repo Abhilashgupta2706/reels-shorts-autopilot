@@ -1,0 +1,12 @@
+[Unit]
+Description=shorts-autopilot: comments and after-publish housekeeping
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__DIR__
+Environment=PATH=__DIR__/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=AGP_HOME=__HOME__
+ExecStart=/usr/bin/node src/run.js comments
+TimeoutStartSec=30min
