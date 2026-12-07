@@ -38,11 +38,17 @@ jobs:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
     steps:
       - uses: actions/checkout@v4                       # your private channel repo (settings + state)
-      - name: Skip if today is already finished or waiting
+      - name: Skip if today is finished or waiting, unless there's something new on Telegram
         id: gate
         run: |
-          D=$(TZ=Asia/Kolkata date +%F); F=state/jobs/$D.json
-          if [ "$TASK" = daily ] && [ -f "$F" ] && node -e "const s=require('./$F');process.exit(s.stage==='done'||s.failed||(s.waitUntil&&new Date(s.waitUntil)>new Date())?0:1)"; then echo "skip=1" >> $GITHUB_OUTPUT; fi
+          D=$(TZ=Asia/Kolkata date +%F); F=state/jobs/$D.json; idle=0
+          if [ "$TASK" = daily ] && [ -f "$F" ] && node -e "const s=require('./$F');process.exit(s.stage==='done'||s.failed||(s.waitUntil&&new Date(s.waitUntil)>new Date())?0:1)"; then idle=1; fi
+          # a ✅ / ⏭ / 🗑 / ⏩ tap or a reply the engine hasn't seen yet → run anyway (state/telegram-seen.json)
+          if [ $idle = 1 ] && [ -n "$TELEGRAM_BOT_TOKEN" ] && curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" \
+             | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{let seen=[];try{seen=require('./state/telegram-seen.json')}catch{};let r=[];try{r=JSON.parse(s).result||[]}catch{};process.exit(r.some(u=>!seen.includes(u.update_id))?0:1)})"; then
+            idle=0; echo "AGP_FORCE=1" >> $GITHUB_ENV; echo "new Telegram input: running"
+          fi
+          if [ $idle = 1 ]; then echo "skip=1" >> $GITHUB_OUTPUT; fi
       - if: steps.gate.outputs.skip != '1'
         uses: actions/checkout@v4                       # the public engine
         with: { repository: "${{ env.ENGINE_REPO }}", ref: "${{ env.ENGINE_REF }}", path: engine-repo }

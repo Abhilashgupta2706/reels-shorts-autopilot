@@ -8,7 +8,11 @@
 - Engine: frame capture of any canvas page, caption alignment, synthesized SFX and original beat, mix, metadata
 - Voices: Piper (local), Edge (optional), placeholder test voice
 - Publishing: Uplika REST API with an API key, YouTube Data API (audited projects only), Telegram hand-off (fails loudly if not delivered)
-- Approval: the video arrives on Telegram with ✅ Schedule / ⏭ Skip (or reply yes/no); on timeout it publishes or skips, as configured
+- Approval: the video arrives on Telegram with ✅ Schedule / ⏭ Skip (or reply yes/no); on timeout it publishes or skips, as configured.
+  `approval.enabled: false` schedules without asking
+- After scheduling: `✅ Scheduled` message with 🗑 Delete / ⏩ +1 / +2 days (or reply `delete`, `delay N`); posts wait in
+  Uplika (`scheduledAt`) so they can be deleted or moved before anything reaches YouTube
+- Actions workflow gate runs the job when Telegram has new input, even after the day's video is done
 - Your idea first: send the bot `idea: <topic>`, or use `inbox/next.txt`, `inbox/<date>.txt` or a full `inbox/<date>.json`
 - Comments job: playlists, drafted or automatic answers to questions
 - Unit tests (`npm run test:unit`) with fake Telegram + Uplika servers

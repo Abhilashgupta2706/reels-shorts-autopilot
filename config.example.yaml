@@ -67,9 +67,11 @@ review:
   enabled: true                # brain looks at the contact sheet before posting (Claude or Gemini only)
   block_on_fail: false         # false = schedule anyway and alert you (you still have the lead_hours window)
 
-approval:                      # ask on Telegram before scheduling (only when Uplika + Telegram are set up)
-  enabled: true                # the video arrives with ✅ Schedule / ⏭ Skip; replying "yes" / "no" works too
-  on_timeout: publish          # no answer by the deadline → publish | skip
+approval:                      # needs Uplika + Telegram
+  enabled: true                # true  = ask first: the video arrives with ✅ Schedule / ⏭ Skip ("yes" / "no" work too)
+                               # false = schedule automatically, then tell you; that message has 🗑 Delete / ⏩ +1 / +2 days
+                               # Either way, after scheduling you can reply "delete" or "delay 3" (days) until it goes out
+  on_timeout: publish          # (true only) no answer by the deadline → publish | skip
   hours_before_slot: 2         # deadline = this long before the post time …
   latest: "23:00"              # … but no later than this the same day
 
