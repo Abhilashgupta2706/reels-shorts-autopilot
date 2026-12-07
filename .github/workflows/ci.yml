@@ -25,7 +25,8 @@ jobs:
       - name: Syntax
         run: for f in src/*.js; do node --check "$f"; done
       - name: Validate example spec
-        run: node --input-type=module -e "import { loadConfig } from './src/lib.js'; import { loadStyle } from './src/style.js'; import { check } from './src/spec.js'; import fs from 'node:fs'; const r = check(JSON.parse(fs.readFileSync('examples/spec-example.json', 'utf8')), await loadStyle(loadConfig())); console.log(r); process.exit(r.ok ? 0 : 1);"
+        run: >-
+          node --input-type=module -e "import { loadConfig } from './src/lib.js'; import { loadStyle } from './src/style.js'; import { check } from './src/spec.js'; import fs from 'node:fs'; const r = check(JSON.parse(fs.readFileSync('examples/spec-example.json', 'utf8')), await loadStyle(loadConfig())); console.log(r); process.exit(r.ok ? 0 : 1);"
       - name: Render the example Short (placeholder voice)
         run: npm test
       - name: Check the output
