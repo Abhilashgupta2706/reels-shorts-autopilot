@@ -1,0 +1,41 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg zip >/dev/null
+          pip install -q playwright numpy scipy
+          python -m playwright install --with-deps chromium >/dev/null
+          npm install --no-audit --no-fund
+      - name: Syntax
+        run: for f in src/*.js; do node --check "$f"; done
+      - name: Validate example spec
+        run: node --input-type=module -e "import { loadConfig } from './src/lib.js'; import { loadStyle } from './src/style.js'; import { check } from './src/spec.js'; import fs from 'node:fs'; const r = check(JSON.parse(fs.readFileSync('examples/spec-example.json', 'utf8')), await loadStyle(loadConfig())); console.log(r); process.exit(r.ok ? 0 : 1);"
+      - name: Render the example Short (placeholder voice)
+        run: npm test
+      - name: Check the output
+        run: |
+          J=state/jobs/test-spec-example.json
+          test -f work/test-spec-example/final.mp4
+          node -e "const q=require('./$J').qc;const real=q.errors.filter(e=>!/placeholder test voice/.test(e));console.log(q);process.exit(real.length?1:0)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contact-sheet
+          path: |
+            work/test-spec-example/contact.jpg
+            work/test-spec-example/final.mp4
+          retention-days: 7
