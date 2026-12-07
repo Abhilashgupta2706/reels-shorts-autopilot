@@ -13,6 +13,7 @@
 - After scheduling: `✅ Scheduled` message with 🗑 Delete / ⏩ +1 / +2 days (or reply `delete`, `delay N`); posts wait in
   Uplika (`scheduledAt`) so they can be deleted or moved before anything reaches YouTube
 - Actions workflow gate runs the job when Telegram has new input, even after the day's video is done
+- CI: run `npm run test:unit` automatically on every pull request
 - Your idea first: send the bot `idea: <topic>`, or use `inbox/next.txt`, `inbox/<date>.txt` or a full `inbox/<date>.json`
 - Comments job: playlists, drafted or automatic answers to questions
 - Unit tests (`npm run test:unit`) with fake Telegram + Uplika servers
