@@ -29,7 +29,8 @@ A channel's look, settings and data live in the owner's own private folder or re
 | `src/voice.js` | Piper / Edge / test voice + word timings |
 | `src/qc.js` | resolution, duration, loudness, black/frozen frames, contact sheet |
 | `src/approve.js` | Telegram ✅ / ⏭ question, reading answers across runs, `idea:` messages |
-| `src/uplika.js`, `src/publish.js` | Uplika REST (presign → upload → complete → post with `publishAt`); adapter chain Uplika → YouTube API → Telegram hand-off |
+| `src/manage.js` | after scheduling: the `✅ Scheduled` message with 🗑 Delete / ⏩ delay, and applying those later (`telegram-seen.json`) |
+| `src/uplika.js`, `src/publish.js` | Uplika REST (presign → upload → complete → post with `scheduledAt`; PATCH to move, DELETE to remove); adapter chain Uplika → YouTube API → Telegram hand-off |
 | `src/notify.js` | Telegram messages (returns whether it was delivered) + optional Firestore mirror |
 | `src/comments.js`, `src/analyze.js`, `src/youtube.js` | comments job, category ranking, YouTube API |
 | `engine/` | Python/shell: frame capture, captions, keyword marks, SFX, beat, mix, metadata |
@@ -62,7 +63,7 @@ node --check src/*.js  # syntax
 7. **Every external service is optional.** A missing key switches off one feature and never crashes the run.
    Document it in the README's "Accounts and keys you need" table, `.env.example` and
    `deploy/github-actions/README.md`.
-8. **Tests:** if you touch `approve.js`, `uplika.js`, `publish.js`, `notify.js` or `brain.js`, add or update a
+8. **Tests:** if you touch `approve.js`, `manage.js`, `uplika.js`, `publish.js`, `notify.js` or `brain.js`, add or update a
    test in `test/`. `npm run test:unit` and `npm test` must pass.
 9. **Docs in the same change:**
    - a new message the bot sends goes in `docs/OPERATIONS.md`;

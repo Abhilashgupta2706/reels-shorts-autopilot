@@ -29,7 +29,8 @@ Every morning, without you:
 4. **Renders the animation frame by frame** in *your* style pack: any canvas page you write, captured in headless Chromium.
 5. **Adds original sound:** synthesized effects and a beat timed to the cuts. No samples, no licensed music.
 6. **Checks the result:** loudness, black or frozen frames, metadata limits, and a vision model reviewing a 12-frame contact sheet.
-7. **Asks you on Telegram** (✅ Schedule / ⏭ Skip), then **schedules it** and adds it to the right playlist.
+7. **Asks you on Telegram** (✅ Schedule / ⏭ Skip), or schedules straight away if you prefer, and then sends
+   **🗑 Delete / ⏩ Delay** buttons until it goes out. It adds the video to the right playlist.
 8. **Handles comments** every 3 hours: drafts or posts answers to real questions.
 
 Want a say? Send the bot `idea: how DNS works` and that day's video is about your topic.
@@ -119,7 +120,7 @@ needed to render a video; each other row switches on one feature.
 | GitHub | yes | free | your private settings repo; runs the daily job on GitHub Actions | github.com | none (uses `gh auth login`) |
 | Claude (Claude Code) | recommended | Claude plan, or pay per use with an API key | writes each day's script and reviews the video | `claude setup-token`, or console.anthropic.com | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` |
 | Google AI Studio (Gemini) | recommended | free tier | backup brain when Claude is out of usage | aistudio.google.com/apikey | `GEMINI_API_KEY` |
-| Telegram bot | recommended | free | alerts, one-tap ✅ Schedule / ⏭ Skip approval, and the video sent to you when nothing can post it | Telegram → @BotFather → `/newbot`, then message your bot once | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
+| Telegram bot | recommended | free | alerts, one-tap ✅ Schedule / ⏭ Skip approval, 🗑 Delete / ⏩ Delay after scheduling, and the video sent to you when nothing can post it | Telegram → @BotFather → `/newbot`, then message your bot once | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
 | Uplika | for automatic posting | free plan + paid plans | uploads and schedules the Short on YouTube | uplika.com → connect YouTube → Dashboard → API Keys (scopes `accounts:read`, `posts:write`) | `UPLIKA_TOKEN` |
 | YouTube Data API (Google Cloud) | optional | free quota | channel stats to pick the best category; playlists and comment replies | console.cloud.google.com → enable YouTube Data API v3 → API key + OAuth "Desktop app" client | `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_CLIENT`, `YOUTUBE_OAUTH_TOKEN` |
 | Ollama | optional | free, local | a local model as another backup brain (VM only) | ollama.com | none |
@@ -130,7 +131,8 @@ How the pieces connect:
 - **Script:** Claude writes it. If Claude isn't available, Gemini does, then Ollama. If none works, you get a prompt on
   Telegram, and after that the backup `queue/` is used.
 - **Video:** made on GitHub Actions or your VM.
-- **Approval:** you tap ✅ or ⏭ on Telegram.
+- **Approval:** you tap ✅ or ⏭ on Telegram (`approval.enabled: true`), or it schedules by itself (`false`).
+- **Changing your mind:** 🗑 Delete or ⏩ +1 / +2 days on the `✅ Scheduled` message, or reply `delete` / `delay N`.
 - **Posting:** Uplika schedules the video on YouTube. If Uplika isn't set up, the video is sent to you on Telegram to
   post yourself.
 
@@ -139,7 +141,9 @@ post cap per workspace.
 
 ## 📅 Day to day
 
-Each morning the video arrives on Telegram with **✅ Schedule / ⏭ Skip**. Tap one; that's the whole job.
+Each morning the video arrives on Telegram with **✅ Schedule / ⏭ Skip**. Tap one; that's the whole job. Prefer no
+question? Set `approval.enabled: false`: it schedules by itself and you only tap **🗑 Delete** or **⏩ Delay** if
+you want to.
 
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) covers a normal day, every message the bot can send and what to do
   about it, how to give it your idea, and how to pause, skip or redo.
@@ -185,7 +189,7 @@ Posting every day is easy with this tool. That doesn't make every video worth po
 engine/      frame capture, captions alignment, sound effects, beat, mix, metadata: no look of its own
 styles/      style packs: how videos look and how their script is shaped (ships `minimal` only)
 themes/      who videos are from: name, tagline, accent colours
-src/         the agent: run · brain · spec · style · produce · voice · qc · approve · publish · uplika · comments · analyze
+src/         the agent: run · brain · spec · style · produce · voice · qc · approve · manage · publish · uplika · comments · analyze
 docs/        OPERATIONS.md · TROUBLESHOOTING.md · ARCHITECTURE.md · STYLES.md
 AGENTS.md    the map + rules for AI assistants (and humans) changing the engine
 test/        unit tests with fake Telegram + Uplika (npm run test:unit)

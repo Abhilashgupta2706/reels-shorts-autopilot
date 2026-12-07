@@ -34,7 +34,7 @@ land in your shell history. Replace `you/my-channel` with your private repo.
 | `GEMINI_API_KEY` | free backup brain | aistudio.google.com/apikey → Create API key |
 | `TELEGRAM_BOT_TOKEN` | alerts, and the finished video when nothing can post it | Telegram → @BotFather → `/newbot` |
 | `TELEGRAM_CHAT_ID` | where the bot sends messages | see below |
-| `UPLIKA_TOKEN` | scheduling through Uplika, with one-tap approval on Telegram | Uplika → Dashboard → API Keys |
+| `UPLIKA_TOKEN` | scheduling through Uplika, with one-tap approval and 🗑 Delete / ⏩ Delay on Telegram | Uplika → Dashboard → API Keys |
 | `YOUTUBE_API_KEY` | reading channel stats | Google Cloud → YouTube Data API v3 → API key |
 | `YOUTUBE_OAUTH_CLIENT` + `YOUTUBE_OAUTH_TOKEN` | playlists and comment replies | OAuth "Desktop app" client JSON; token from `npm run youtube-auth` |
 
@@ -71,6 +71,11 @@ From then on, the schedule in `autopilot.yml` runs it by itself:
 
 - hourly check-ins from 06:30 to 20:30 IST, which start or continue the day's video;
 - comments every 3 hours.
+
+A check-in normally skips itself once the day's video is done or waiting. If Telegram has a tap or reply the engine
+hasn't seen yet (✅ ⏭ 🗑 ⏩, `delete`, `delay 3`), it runs anyway, so your answer is applied within the hour.
+**Updating from an older copy?** Copy `autopilot.yml` again: older copies don't have that check, and 🗑 / ⏩ taps
+then wait until the next day. Pushing a workflow file needs the `workflow` scope: `gh auth refresh -s workflow`.
 
 To stop it: `gh workflow disable autopilot -R you/my-channel`.
 
