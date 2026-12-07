@@ -1,0 +1,73 @@
+# Runs shorts-autopilot from YOUR PRIVATE channel repo (config.yaml, themes/, queue/, state/).
+# Copy to .github/workflows/autopilot.yml in that private repo. It checks out the public engine next to it.
+# Budget: ~15 short check-ins a day + one ~15 min production run ≈ 900-1,000 of 2,000 free private-repo minutes/month.
+name: autopilot
+on:
+  schedule:
+    - cron: "0 1-15 * * *"      # hourly 06:30-20:30 IST: start, or continue after a wait
+    - cron: "45 */3 * * *"      # comments
+  workflow_dispatch:
+    inputs:
+      task: { description: "daily or comments", default: daily }
+
+concurrency: { group: autopilot, cancel-in-progress: false }
+permissions: { contents: write }
+
+env:
+  ENGINE_REPO: Abhilashgupta2706/shorts-autopilot   # the public engine
+  ENGINE_REF: main
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      AGP_RUNNER: actions
+      AGP_HOME: ${{ github.workspace }}
+      TASK: ${{ github.event.inputs.task || (github.event.schedule == '45 */3 * * *' && 'comments' || 'daily') }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      YOUTUBE_OAUTH_CLIENT: ${{ secrets.YOUTUBE_OAUTH_CLIENT }}
+      YOUTUBE_OAUTH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_TOKEN }}
+      UPLIKA_MCP_URL: ${{ secrets.UPLIKA_MCP_URL }}
+      UPLIKA_TOKEN: ${{ secrets.UPLIKA_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4                       # your private channel repo (settings + state)
+      - name: Skip if today is already finished or waiting
+        id: gate
+        run: |
+          D=$(TZ=Asia/Kolkata date +%F); F=state/jobs/$D.json
+          if [ "$TASK" = daily ] && [ -f "$F" ] && node -e "const s=require('./$F');process.exit(s.stage==='done'||s.failed||(s.waitUntil&&new Date(s.waitUntil)>new Date())?0:1)"; then echo "skip=1" >> $GITHUB_OUTPUT; fi
+      - if: steps.gate.outputs.skip != '1'
+        uses: actions/checkout@v4                       # the public engine
+        with: { repository: "${{ env.ENGINE_REPO }}", ref: "${{ env.ENGINE_REF }}", path: engine-repo }
+      - if: steps.gate.outputs.skip != '1'
+        uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - if: steps.gate.outputs.skip != '1'
+        uses: actions/cache@v4
+        with: { path: "~/.cache/ms-playwright\nengine-repo/voices", key: tools-v1 }
+      - name: Install
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          sudo apt-get install -y -q ffmpeg zip >/dev/null
+          pip install -q playwright numpy scipy piper-tts
+          python -m playwright install --with-deps chromium >/dev/null
+          (cd engine-repo && npm install --no-audit --no-fund)
+          npm install -g @anthropic-ai/claude-code >/dev/null
+          V=en_US-hfc_male-medium; B=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_male/medium
+          mkdir -p engine-repo/voices; [ -f engine-repo/voices/$V.onnx ] || { curl -fsSL -o engine-repo/voices/$V.onnx $B/$V.onnx; curl -fsSL -o engine-repo/voices/$V.onnx.json $B/$V.onnx.json; }
+      - name: Run
+        if: steps.gate.outputs.skip != '1'
+        run: node engine-repo/src/run.js "$TASK"
+      - name: Save state
+        if: always() && steps.gate.outputs.skip != '1'
+        run: |
+          git config user.name autopilot; git config user.email autopilot@users.noreply.github.com
+          git add -f state queue; git commit -qm "state $(date -u +%FT%TZ)" || exit 0
+          git pull -q --rebase && git push -q

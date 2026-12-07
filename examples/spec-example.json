@@ -1,0 +1,42 @@
+{
+  "title": "What happens in the second after you hit Enter",
+  "pillar": 2,
+  "pattern": "how-it-works",
+  "beats": [
+    {
+      "kicker": "The hook",
+      "headline": "One URL. Five steps. Under a second.",
+      "narration": "You type a web address and hit Enter. Before the page appears, your computer runs [five] separate steps."
+    },
+    {
+      "kicker": "Step 1",
+      "headline": "DNS: name to number",
+      "narration": "First, a [DNS] lookup. Your computer asks a resolver which IP address belongs to that name. Often the answer is already cached."
+    },
+    {
+      "kicker": "Step 2",
+      "headline": "Connect and encrypt",
+      "narration": "Next, it opens a connection to that address and runs a [TLS] handshake, so everything after this is encrypted."
+    },
+    {
+      "kicker": "Step 3",
+      "headline": "Ask for the page",
+      "narration": "Then it sends an HTTP request. Basically: please send me this page, and here are my cookies."
+    },
+    {
+      "kicker": "Step 4",
+      "headline": "The server answers",
+      "narration": "The server sends back HTML, usually with links to scripts, styles and images that need more requests."
+    },
+    {
+      "kicker": "Step 5",
+      "headline": "Paint the screen",
+      "narration": "Finally, the browser builds the page and {paints} it. And the slowest part is often not the network but the JavaScript."
+    }
+  ],
+  "outro": "Follow for more on how the tech you use actually works.",
+  "description": "Loading a website takes five quick steps: a DNS lookup, an encrypted connection, an HTTP request, the server's response, and the browser rendering the page. Each one is a place where a slow site can lose time.",
+  "full_list": "The five steps:\n1) DNS: find the IP address for the name (often cached).\n2) TCP + TLS: connect and agree on encryption.\n3) HTTP request: ask for the page, sending cookies.\n4) Response: HTML plus links to more files.\n5) Render: build the page and paint it; heavy JavaScript is a common bottleneck.",
+  "tags": ["how the internet works", "DNS", "TLS", "HTTP", "web browser", "web development", "networking", "computer science"],
+  "hashtags": ["#shorts", "#webdev", "#programming"]
+}

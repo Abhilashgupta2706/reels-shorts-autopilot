@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>minimal style renderer</title>
+<style>
+  body { margin: 0; background: #000; display: flex; justify-content: center; }
+  canvas { height: 96vh; width: auto; }
+  body.capture canvas { height: auto; width: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+/*__CONFIG__*/
+// ---- minimal style runtime: everything is drawn in code, no external assets ----
+const W = 1080, H = 1920;
+const PALETTE = { bg: '#111827', text: '#F3F4F6', muted: '#6B7280', blue: '#3B82F6', green: '#22C55E', amber: '#F59E0B', red: '#EF4444', violet: '#8B5CF6', ...CFG.theme.colors };
+const ACC = PALETTE[CFG.accent] || PALETTE.blue;
+const KIND = { acc: ACC, gold: PALETTE.amber, idea: PALETTE.blue, bad: PALETTE.red, good: PALETTE.green };
+const FONT = "Inter, 'Helvetica Neue', Arial, sans-serif";
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = x => 1 - Math.pow(1 - x, 3);
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+
+function font(size, weight = 700) { ctx.font = `${weight} ${size}px ${FONT}`; }
+function wrap(text, size, maxW, weight = 800) {
+  font(size, weight); const out = []; let line = '';
+  for (const w of text.split(/\s+/)) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); return out;
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+function background(t) {
+  ctx.fillStyle = PALETTE.bg; ctx.fillRect(0, 0, W, H);
+  const x = W / 2 + Math.sin(t * 0.35) * 260, y = 820 + Math.cos(t * 0.27) * 180;   // slow drifting glow = constant gentle motion
+  const g = ctx.createRadialGradient(x, y, 0, x, y, 700); g.addColorStop(0, ACC + '2A'); g.addColorStop(1, ACC + '00');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = ACC; ctx.fillRect(0, 0, W * clamp(t / CFG.DURATION), 10);           // progress bar
+  font(34, 800); ctx.fillStyle = PALETTE.text; ctx.globalAlpha = 0.85; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(CFG.theme.name, 60, 100); ctx.globalAlpha = 1;
+}
+
+function beat(t, b) {
+  const p = ease(prog(t, b.start, b.start + 0.45)), out = 1 - prog(t, b.end - 0.18, b.end);
+  ctx.save(); ctx.globalAlpha = p * out; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (b.index < CFG.total) { font(30, 700); ctx.fillStyle = PALETTE.muted; ctx.textAlign = 'right'; ctx.fillText(`${String(b.index + 1).padStart(2, '0')} / ${String(CFG.total).padStart(2, '0')}`, W - 60, 100); ctx.textAlign = 'center'; }
+  if (b.kicker) { font(32, 800); ctx.fillStyle = ACC; ctx.letterSpacing = '6px'; ctx.fillText(b.kicker.toUpperCase(), W / 2, 560 + (1 - p) * 30); ctx.letterSpacing = '0px'; }
+  const lines = wrap(b.headline, 100, 920), lh = 116, y0 = 760 - (lines.length - 1) * lh / 2 + (1 - p) * 70;
+  font(100, 800); ctx.fillStyle = PALETTE.text;
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, y0 + i * lh));
+  const bw = 220 * ease(prog(t, b.start + 0.2, b.start + 0.7));
+  ctx.fillStyle = ACC; rr(W / 2 - bw / 2, y0 + (lines.length - 1) * lh + 86, bw, 12, 6); ctx.fill();
+  ctx.restore();
+}
+
+function captionsAt(t) {
+  if (t >= CFG.END_T) return;
+  const ci = CFG.captions.findIndex(c => t >= c[0] && t < c[1]); if (ci < 0) return;
+  const idx = CFG.words.map((w, i) => i).filter(i => CFG.words[i][3] === ci); if (!idx.length) return;
+  const size = 62, sp = 18, maxW = 920; font(size, 800); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const lines = [[]]; let lw = 0;
+  for (const i of idx) { const w = ctx.measureText(CFG.words[i][2]).width; if (lw && lw + sp + w > maxW) { lines.push([]); lw = 0; } lines.at(-1).push({ i, w }); lw += (lw ? sp : 0) + w; }
+  lines.forEach((ln, li) => {
+    const tw = ln.reduce((a, b) => a + b.w, 0) + sp * (ln.length - 1); let x = (W - tw) / 2; const y = 1450 + li * 82;
+    for (const { i, w } of ln) {
+      const [s, , word] = CFG.words[i], said = t >= s - 0.02, kind = CFG.hl[i];
+      if (kind && said) { ctx.fillStyle = KIND[kind] || ACC; rr(x - 12, y - 40, w + 24, 80, 14); ctx.fill(); ctx.fillStyle = '#0B0F17'; }
+      else ctx.fillStyle = said ? PALETTE.text : PALETTE.muted;
+      ctx.fillText(word, x, y + 2); x += w + sp;
+    }
+  });
+}
+
+function endCard(t) {
+  const p = ease(prog(t, CFG.END_T, CFG.END_T + 0.5));
+  ctx.save(); ctx.globalAlpha = p; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  font(118, 900); ctx.fillStyle = PALETTE.text; ctx.fillText(CFG.theme.name, W / 2, 820 + (1 - p) * 40);
+  if (CFG.theme.tagline) { font(40, 600); ctx.fillStyle = PALETTE.muted; ctx.fillText(CFG.theme.tagline, W / 2, 920); }
+  const q = ease(prog(t, CFG.END_T + 0.6, CFG.END_T + 1.0)); font(54, 800);
+  const pw = ctx.measureText('Subscribe').width + 100; ctx.globalAlpha = q;
+  ctx.fillStyle = '#FF0000'; rr(W / 2 - pw / 2, 1040, pw, 104, 52); ctx.fill(); ctx.fillStyle = '#FFFFFF'; ctx.fillText('Subscribe', W / 2, 1094);
+  ctx.restore();
+}
+
+function renderFrame(t) {
+  t = clamp(t, 0, CFG.DURATION - 1e-6);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  background(t);
+  if (t < CFG.END_T) { const b = CFG.beats.find(b => t >= b.start && t < b.end) || CFG.beats.at(-1); beat(t, b); captionsAt(t); }
+  else endCard(t);
+}
+
+window.DURATION = CFG.DURATION; window.renderFrame = renderFrame;
+if (new URLSearchParams(location.search).has('capture')) document.body.classList.add('capture');
+window.rendererReady = document.fonts.ready.then(() => { renderFrame(0); return true; });
+if (!document.body.classList.contains('capture')) {   // open the file in a browser to preview
+  const t0 = performance.now(); const loop = () => { renderFrame(((performance.now() - t0) / 1000) % CFG.DURATION); requestAnimationFrame(loop); }; loop();
+}
+</script>
+</body>
+</html>
