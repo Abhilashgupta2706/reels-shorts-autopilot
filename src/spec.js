@@ -1,0 +1,73 @@
+// The spec: the ONE JSON a brain (Claude, Gemini, a local model, you) produces for a video.
+// Core fields are checked here; everything else belongs to the style pack (its schema.json + check()).
+import Ajv from 'ajv';
+
+const CORE = {
+  type: 'object',
+  required: ['title', 'pillar', 'description', 'tags'],
+  properties: {
+    title: { type: 'string', minLength: 10, maxLength: 100 },
+    pillar: { type: 'integer', minimum: 1, maximum: 9 },
+    pattern: { type: 'string' },
+    description: { type: 'string', minLength: 40, maxLength: 4500 },
+    full_list: { type: 'string', maxLength: 3000 },
+    tags: { type: 'array', minItems: 3, maxItems: 15, items: { type: 'string', maxLength: 40 } },
+    hashtags: { type: 'array', maxItems: 4, items: { type: 'string', pattern: '^#' } },
+  },
+};
+const ajv = new Ajv({ allErrors: true, strict: false });
+const coreValidate = ajv.compile(CORE);
+const styleValidators = new Map();
+
+// Caption marks (same rules as engine/mark_keywords.py): a mark opens at the start of a token and closes at its end.
+// [word] accent · {word} gold · <word> idea · !word! bad · +word+ good
+const PAIRS = { '[': ']', '{': '}', '<': '>', '!': '!', '+': '+' };
+export function stripMarks(text) {
+  let close = null;
+  return text.split(/\s+/).filter(Boolean).map(tok => {
+    let core = tok;
+    if (!close && PAIRS[core[0]]) { close = PAIRS[core[0]]; core = core.slice(1); }
+    if (close) {
+      const m = core.match(new RegExp(`\\${close}([^\\w]*)$`));
+      if (m) { core = core.slice(0, m.index) + m[1]; close = null; }
+    }
+    return core;
+  }).join(' ');
+}
+export const wordCount = t => stripMarks(t).split(/\s+/).filter(Boolean).length;
+
+// Narration segments in spoken order, with token offsets (one token = one caption word).
+export function scriptOf(spec, style) {
+  const segs = style.mod.segments(spec).filter(s => s.text && s.text.trim()).map(s => ({ ...s, text: s.text.trim() }));
+  let idx = 0;
+  for (const s of segs) { s.from = idx; s.tokens = stripMarks(s.text).split(' ').filter(Boolean); idx += s.tokens.length; }
+  return { marked: segs.map(s => s.text).join(' '), segs, tokens: idx };
+}
+
+const HYPE = /game[- ]changer|revolutionary|fast-paced world|unlock the power|\bdelve\b/i;
+export function check(spec, style) {
+  const errors = [];
+  if (!spec || typeof spec !== 'object') return { ok: false, errors: ['spec is not a JSON object'] };
+  if (!coreValidate(spec)) errors.push(...coreValidate.errors.map(e => `${e.instancePath || '(root)'} ${e.message}`));
+  if (style.schema) {
+    let v = styleValidators.get(style.dir);
+    if (!v) { v = ajv.compile(style.schema); styleValidators.set(style.dir, v); }
+    if (!v(spec)) errors.push(...v.errors.map(e => `${e.instancePath || '(root)'} ${e.message}`));
+  }
+  if (errors.length) return { ok: false, errors };
+  try { errors.push(...(style.mod.check?.(spec) || [])); } catch (e) { errors.push(`style check failed: ${e.message}`); }
+  const script = scriptOf(spec, style).marked;
+  const wc = wordCount(script), [lo, hi] = style.meta.words || [90, 200];
+  if (wc < lo || wc > hi) errors.push(`narration is ${wc} words; this style wants ${lo}-${hi}`);
+  if (/[<>]/.test(spec.title)) errors.push('title cannot contain < or >');
+  if (HYPE.test(script)) errors.push('narration uses banned hype words');
+  return { ok: errors.length === 0, errors, words: wc };
+}
+
+export function fullDescription(spec, extra = {}) {
+  const tags = (spec.hashtags?.length ? spec.hashtags : ['#shorts']).join(' ');
+  let d = spec.description.trim();
+  if (spec.full_list) d += `\n\n${spec.full_list.trim()}`;
+  if (extra.related) d += `\n\nRelated: ${extra.related.title} → ${extra.related.url}`;
+  return `${d}\n\n${tags.includes('#shorts') ? tags : tags + ' #shorts'}`;
+}
