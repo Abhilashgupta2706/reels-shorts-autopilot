@@ -67,15 +67,19 @@ review:
   enabled: true                # brain looks at the contact sheet before posting (Claude or Gemini only)
   block_on_fail: false         # false = schedule anyway and alert you (you still have the lead_hours window)
 
+approval:                      # ask on Telegram before scheduling (only when Uplika + Telegram are set up)
+  enabled: true                # the video arrives with ✅ Schedule / ⏭ Skip; replying "yes" / "no" works too
+  on_timeout: publish          # no answer by the deadline → publish | skip
+  hours_before_slot: 2         # deadline = this long before the post time …
+  latest: "23:00"              # … but no later than this the same day
+
 publish:
   order: [uplika, youtube_api, notify]
   privacy: public
   category_id: "28"            # Science & Technology
-  uplika:
-    url_env: UPLIKA_MCP_URL    # Uplika's MCP server URL, if it gives you one
-    token_env: UPLIKA_TOKEN
-    workspace_id: ""           # from Uplika's list_accounts
-    account_id: ""
+  uplika:                      # Uplika REST API: Dashboard → API Keys (scopes accounts:read + posts:write)
+    token_env: UPLIKA_TOKEN    # the API key (sk_...), as an env var / Actions secret
+    account_id: ""             # your YouTube connection id; `npm run probe-uplika` lists them (left empty = the only YouTube one)
   youtube_api:
     audited: false             # set true ONLY after Google approves your API project (else uploads get locked private)
   notify: {}                   # last resort: sends you the finished video + metadata to post by hand

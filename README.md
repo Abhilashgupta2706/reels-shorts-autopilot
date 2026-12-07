@@ -13,7 +13,7 @@ You bring the look (a style pack); it does the rest, with a free fallback for ev
 <img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
 <img src="https://img.shields.io/badge/ffmpeg-required-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="ffmpeg" />
 
-[How it works](#-how-it-works) · [Quick start](#-quick-start) · [Style packs](#-style-packs-your-look-your-folder) · [Your channel, privately](#-keep-your-channel-private-the-engine-public) · [Contributing](#-contributing) · [Roadmap](#%EF%B8%8F-roadmap)
+[How it works](#-how-it-works) · [Quick start](#-quick-start) · [Accounts & keys](#-accounts-and-keys-you-need) · [Style packs](#-style-packs-your-look-your-folder) · [Your channel, privately](#-keep-your-channel-private-the-engine-public) · [Contributing](#-contributing) · [Roadmap](#%EF%B8%8F-roadmap)
 
 </div>
 
@@ -29,7 +29,7 @@ Every morning, without you:
 4. **Renders the animation frame by frame** in *your* style pack: any canvas page you write, captured in headless Chromium.
 5. **Adds original sound:** synthesized effects and a beat timed to the cuts. No samples, no licensed music.
 6. **Checks the result:** loudness, black or frozen frames, metadata limits, and a vision model reviewing a 12-frame contact sheet.
-7. **Schedules it** a few hours ahead (your window to cancel) and adds it to the right playlist.
+7. **Asks you on Telegram** (✅ Schedule / ⏭ Skip), then **schedules it** and adds it to the right playlist.
 8. **Handles comments** every 3 hours: drafts or posts answers to real questions.
 
 If the AI is out of quota, it waits for the reset and **continues the same session**. If no AI is available, it falls back
@@ -45,7 +45,8 @@ flowchart LR
   D --> E[audio<br/>SFX + beat + mix]
   E --> F[QC<br/>checks + contact sheet]
   F --> G[review<br/>vision model]
-  G --> H[publish<br/>scheduler / API / you]
+  G --> X[approve<br/>✅ / ⏭ on Telegram]
+  X --> H[publish<br/>Uplika / API / you]
   H --> I[comments<br/>every 3 h]
 ```
 
@@ -103,7 +104,36 @@ Then:
 | `npm run status` | today's stage and log |
 | `npm run analyze` | which category is working best |
 | `npm run produce -- my-spec.json` | render a spec without publishing |
-| `npm run probe-uplika` | list your scheduler's MCP tools |
+| `npm run probe-uplika` | check your Uplika API key and list connected accounts |
+
+## 🔑 Accounts and keys you need
+
+Everything runs on **your own** accounts. Nothing is shared: clone the engine, make the accounts you want, and put
+the keys in **your** private repo (as GitHub Actions secrets) or in **your** `.env` on a server. Only the first row is
+needed to render a video; each other row switches on one feature.
+
+| Service | Needed? | Cost | What it switches on | Where to get it | Key / secret name |
+|---|---|---|---|---|---|
+| GitHub | yes | free | your private settings repo; runs the daily job on GitHub Actions | github.com | none (uses `gh auth login`) |
+| Claude (Claude Code) | recommended | Claude plan, or pay per use with an API key | writes each day's script and reviews the video | `claude setup-token`, or console.anthropic.com | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` |
+| Google AI Studio (Gemini) | recommended | free tier | backup brain when Claude is out of usage | aistudio.google.com/apikey | `GEMINI_API_KEY` |
+| Telegram bot | recommended | free | alerts, one-tap ✅ Schedule / ⏭ Skip approval, and the video sent to you when nothing can post it | Telegram → @BotFather → `/newbot`, then message your bot once | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
+| Uplika | for automatic posting | free plan + paid plans | uploads and schedules the Short on YouTube | uplika.com → connect YouTube → Dashboard → API Keys (scopes `accounts:read`, `posts:write`) | `UPLIKA_TOKEN` |
+| YouTube Data API (Google Cloud) | optional | free quota | channel stats to pick the best category; playlists and comment replies | console.cloud.google.com → enable YouTube Data API v3 → API key + OAuth "Desktop app" client | `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_CLIENT`, `YOUTUBE_OAUTH_TOKEN` |
+| Ollama | optional | free, local | a local model as another backup brain (VM only) | ollama.com | none |
+| Oracle Cloud Always Free | optional | free (card to verify) | an always-on VM instead of GitHub Actions | cloud.oracle.com | none |
+
+How the pieces connect:
+
+- **Script:** Claude writes it. If Claude isn't available, Gemini does, then Ollama. If none works, you get a prompt on
+  Telegram, and after that the backup `queue/` is used.
+- **Video:** made on GitHub Actions or your VM.
+- **Approval:** you tap ✅ or ⏭ on Telegram.
+- **Posting:** Uplika schedules the video on YouTube. If Uplika isn't set up, the video is sent to you on Telegram to
+  post yourself.
+
+Check the free limits of each service yourself, because they change. For example, Uplika's YouTube posting has a daily
+post cap per workspace.
 
 ## 🔒 Keep your channel private, the engine public
 
@@ -124,9 +154,9 @@ To run it on GitHub Actions from that private repo, see [deploy/github-actions](
 
 | Method | Use when |
 |---|---|
-| Scheduler over MCP (Uplika supported) | Your scheduler gives you an MCP URL and token |
+| Uplika (REST API) | You have an Uplika API key. With Telegram set up, you approve each video first with one tap |
 | YouTube Data API | **Only if your Google Cloud project passed YouTube's API audit.** Uploads from unaudited projects are locked to private |
-| `notify` (Telegram) | Always works: the finished file and metadata are sent to you to post |
+| `notify` (Telegram) | Works once Telegram is set up: the video, title, description and tags arrive as separate messages to post yourself |
 
 ## 🤝 Responsible use
 
