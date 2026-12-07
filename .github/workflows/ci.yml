@@ -20,6 +20,8 @@ jobs:
           pip install -q playwright numpy scipy
           python -m playwright install --with-deps chromium >/dev/null
           npm install --no-audit --no-fund
+      - name: Run unit tests
+        run: npm run test:unit
       - name: Syntax
         run: for f in src/*.js; do node --check "$f"; done
       - name: Validate example spec
