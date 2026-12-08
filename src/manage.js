@@ -3,6 +3,7 @@
 // state/telegram-seen.json, so nothing is applied twice and the workflow can tell when there's something new.
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { h, readJSON, writeJSON, ledger, isoLocal, whenLocal } from './lib.js';
 import { tg, call } from './approve.js';
 import { reschedule, deletePost, uplikaKey } from './uplika.js';
@@ -11,14 +12,43 @@ const DAY = 864e5;
 const seenFile = () => h('state', 'telegram-seen.json');
 const say = (cfg, text) => { const { token, chat } = tg(cfg); return token && chat ? call(token, 'sendMessage', { chat_id: chat, text }).catch(e => console.warn(e.message)) : null; };
 
-// The confirmation sent right after scheduling: the video itself (so you can watch what goes out), else the
-// contact sheet, else text. Returns true if Telegram took it.
-export async function announce(cfg, row, { video, file } = {}) {
+// Telegram wants a small JPEG as a video's thumbnail (≤ 320 px, ≤ 200 KB). Made from the cover frame; null if no ffmpeg.
+function smallThumb(cover) {
+  if (!cover || !fs.existsSync(cover)) return null;
+  const out = cover.replace(/\.[a-z]+$/i, '') + '.tg.jpg';
+  try { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', cover, '-vf', 'scale=320:-2', '-q:v', '6', out]); return fs.statSync(out).size < 200e3 ? out : null; }
+  catch { return null; }
+}
+
+// What goes to YouTube, as one readable message: title, description, tags, visibility, time.
+export function detailsText(cfg, row, meta = {}) {
+  const parts = [`📋 Goes to YouTube on ${whenLocal(cfg, new Date(row.slot))} (${meta.privacy || 'public'}, Shorts)`, '', `TITLE\n${meta.title || row.title}`];
+  if (meta.description) parts.push('', `DESCRIPTION\n${meta.description}`);
+  if (meta.tags?.length) parts.push('', `TAGS\n${meta.tags.join(', ')}`);
+  return parts.join('\n');
+}
+
+// Sent right after scheduling, in this order: the thumbnail (cover frame), the YouTube details, then the video itself
+// with the 🗑 / ⏩ buttons. Falls back to the contact sheet or plain text if the video can't be sent.
+// Returns true if Telegram took the message with the buttons.
+export async function announce(cfg, row, { video, file, cover, meta } = {}) {
   const { token, chat } = tg(cfg);
   if (!token || !chat) return false;
   const text = `✅ Scheduled "${row.title}" for ${whenLocal(cfg, new Date(row.slot))}.\n\n`
     + `🗑 Delete: removed before it goes out (nothing reaches YouTube).\n⏩ Delay: moves it by whole days, same time.\n`
     + `Or reply "delete" or "delay 3". Your tap is applied at the next check.`;
+  const thumb = smallThumb(cover);
+  if (cover && fs.existsSync(cover)) {
+    const form = new FormData();
+    form.append('chat_id', chat);
+    form.append('caption', `🖼 Thumbnail: "${row.title}"\n(the cover frame; on Shorts YouTube picks the frame, you can change it in the YouTube app)`);
+    form.append('photo', new Blob([fs.readFileSync(cover)], { type: 'image/png' }), path.basename(cover));
+    await call(token, 'sendPhoto', null, form).catch(e => console.warn('announce cover:', e.message));
+  }
+  if (meta) {
+    const d = detailsText(cfg, row, meta);
+    for (let i = 0; i < d.length; i += 3900) await call(token, 'sendMessage', { chat_id: chat, text: d.slice(i, i + 3900), disable_web_page_preview: true }).catch(e => console.warn('announce details:', e.message));
+  }
   const reply_markup = { inline_keyboard: [[
     { text: '🗑 Delete', callback_data: `del:${row.date}` },
     { text: '⏩ +1 day', callback_data: `dly1:${row.date}` },
@@ -29,8 +59,9 @@ export async function announce(cfg, row, { video, file } = {}) {
     if (fits(video)) {
       const form = new FormData();
       form.append('chat_id', chat); form.append('caption', text); form.append('reply_markup', JSON.stringify(reply_markup));
-      form.append('supports_streaming', 'true');
+      form.append('supports_streaming', 'true'); form.append('width', '1080'); form.append('height', '1920');
       form.append('video', new Blob([fs.readFileSync(video)], { type: 'video/mp4' }), path.basename(video));
+      if (thumb) form.append('thumbnail', new Blob([fs.readFileSync(thumb)], { type: 'image/jpeg' }), 'thumb.jpg');
       try { await call(token, 'sendVideo', null, form); return true; }
       catch (e) { console.warn('announce video:', e.message); }               // too big / refused → contact sheet
     }
