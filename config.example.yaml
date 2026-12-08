@@ -35,6 +35,7 @@ run:
   give_up_at: "21:00"          # nothing ready by then → skip the day and alert you
   max_attempts_per_stage: 3
   poll_minutes: 20             # how often to re-check while waiting (limits, manual input)
+  start_after: "06:00"         # actions: a scheduled run never starts a new day's video before this (manual runs can)
 
 # The "brain" writes the idea + script. Tried in this order; the first one that works wins.
 brain:
