@@ -74,7 +74,7 @@ async function step(cfg, job) {
       const r = cfg.review?.enabled ? await reviewSheet(cfg, job) : null;
       job.set({ review: r });
       if (r && !r.ok) {
-        await tell(cfg, `👀 Review found issues in "${s.spec.title}":\n- ${(r.issues || []).join('\n- ')}${cfg.review.block_on_fail ? '\nHeld: not scheduled.' : `\nScheduling anyway for ${s.slotIso}; cancel it if you agree.`}`, { file: job.f('contact.jpg') });
+        await tell(cfg, `👀 Review found issues in "${s.spec.title}":\n- ${(r.issues || []).join('\n- ')}${cfg.review.block_on_fail ? '\nHeld: not scheduled.' : `\nIt will still be scheduled for ${whenLocal(cfg, new Date(s.slot))}${cfg.approval?.enabled ? '; tap ⏭ on the video if you agree' : '; tap 🗑 Delete on the next message if you agree'}.`}`, { file: job.f('contact.jpg') });
         if (cfg.review.block_on_fail) throw new Fatal('held after review');
       }
       return job.done('review');
@@ -107,7 +107,7 @@ async function step(cfg, job) {
       const res = await publish(cfg, job);
       const row = { date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, via: res.via, postId: res.postId || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
       ledger.add(row);
-      if (res.via === 'uplika' && await announce(cfg, row, { file: job.f('contact.jpg') })) return job.done('publish', { publish: res });
+      if (res.via === 'uplika' && await announce(cfg, row, { video: job.f('final.mp4'), file: job.f('contact.jpg') })) return job.done('publish', { publish: res });
       if (!res.manual) await tell(cfg, `✅ Scheduled "${s.spec.title}" for ${s.slotIso} via ${res.via} (brain: ${s.brain}).\nCancel before then if you don't like it.${s.qc?.warnings?.length ? `\nQC notes: ${s.qc.warnings.join('; ')}` : ''}`, { file: job.f('contact.jpg') });
       return job.done('publish', { publish: res });
     }
@@ -134,6 +134,13 @@ async function daily(cfg) {
   if (job.stage === 'done' || job.s.failed) return console.log(`${date}: ${job.s.failed ? 'failed earlier: ' + job.s.failed : 'done'}`);
   const l = local(cfg), giveUp = atLocal(cfg, l.y, l.mo, l.d, cfg.run.give_up_at || '21:00');
   if (job.s.waitUntil && new Date(job.s.waitUntil) > new Date() && cfg.run.runner === 'actions' && process.env.AGP_FORCE !== '1') return console.log(`waiting until ${job.s.waitUntil}`);
+  // Actions: a delayed or stray scheduled run must not start tomorrow's video in the middle of the night.
+  // A manual "Run workflow" (or AGP_START_NOW=1) still starts it at any time.
+  const startAfter = cfg.run.start_after || '06:00', hm = `${String(l.h).padStart(2, '0')}:${String(l.mi).padStart(2, '0')}`;
+  if (job.stage === 'slot' && cfg.run.runner === 'actions' && hm < startAfter
+      && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' && process.env.AGP_START_NOW !== '1') {
+    return console.log(`${date}: not starting before ${startAfter} (now ${hm}); a manual run starts it any time`);
+  }
   carryClaude(cfg, 'in');
   // a fresh machine (GitHub Actions) has no work files: redo production from the voice, keeping the spec
   const needs = { build: 'captions.json', render: job.s.build?.html || 'short.html', audio: 'silent.mp4', qc: 'final.mp4', review: 'final.mp4', approve: 'final.mp4', publish: 'final.mp4' };
