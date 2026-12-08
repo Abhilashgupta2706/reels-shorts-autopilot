@@ -11,8 +11,9 @@ const DAY = 864e5;
 const seenFile = () => h('state', 'telegram-seen.json');
 const say = (cfg, text) => { const { token, chat } = tg(cfg); return token && chat ? call(token, 'sendMessage', { chat_id: chat, text }).catch(e => console.warn(e.message)) : null; };
 
-// The confirmation sent right after scheduling. Returns true if Telegram took it.
-export async function announce(cfg, row, { file } = {}) {
+// The confirmation sent right after scheduling: the video itself (so you can watch what goes out), else the
+// contact sheet, else text. Returns true if Telegram took it.
+export async function announce(cfg, row, { video, file } = {}) {
   const { token, chat } = tg(cfg);
   if (!token || !chat) return false;
   const text = `✅ Scheduled "${row.title}" for ${whenLocal(cfg, new Date(row.slot))}.\n\n`
@@ -23,8 +24,17 @@ export async function announce(cfg, row, { file } = {}) {
     { text: '⏩ +1 day', callback_data: `dly1:${row.date}` },
     { text: '⏩ +2 days', callback_data: `dly2:${row.date}` },
   ]] };
+  const fits = f => f && fs.existsSync(f) && fs.statSync(f).size < 49e6;   // Telegram bot upload limit is 50 MB
   try {
-    if (file && fs.existsSync(file)) {
+    if (fits(video)) {
+      const form = new FormData();
+      form.append('chat_id', chat); form.append('caption', text); form.append('reply_markup', JSON.stringify(reply_markup));
+      form.append('supports_streaming', 'true');
+      form.append('video', new Blob([fs.readFileSync(video)], { type: 'video/mp4' }), path.basename(video));
+      try { await call(token, 'sendVideo', null, form); return true; }
+      catch (e) { console.warn('announce video:', e.message); }               // too big / refused → contact sheet
+    }
+    if (fits(file)) {
       const form = new FormData();
       form.append('chat_id', chat); form.append('caption', text); form.append('reply_markup', JSON.stringify(reply_markup));
       form.append('photo', new Blob([fs.readFileSync(file)], { type: 'image/jpeg' }), path.basename(file));

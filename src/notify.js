@@ -26,13 +26,14 @@ export async function tell(cfg, text, { file } = {}) {
       if (file && fs.existsSync(file) && fs.statSync(file).size < 49e6) {
         const form = new FormData();
         form.append('chat_id', chat);
-        form.append('caption', text.slice(0, 1000));
+        const long = text.length > 1000;                       // captions max out at 1024: send the text once, after the file
+        if (!long) form.append('caption', text);
         form.append('document', new Blob([fs.readFileSync(file)]), path.basename(file));
         const r = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: form });
         const j = await r.json().catch(() => ({}));
         if (!j.ok) throw new Error(`sendDocument: ${j.description || r.status}`);
         delivered = true;
-        if (text.length > 1000) await send(token, chat, text);
+        if (long) await send(token, chat, text);
       } else delivered = await send(token, chat, text);
     } catch (e) { console.warn('telegram failed:', e.message); }
   }
