@@ -13,7 +13,8 @@
 - After scheduling: `✅ Scheduled` message with 🗑 Delete / ⏩ +1 / +2 days (or reply `delete`, `delay N`); posts wait in
   Uplika (`scheduledAt`) so they can be deleted or moved before anything reaches YouTube
 - Actions workflow gate runs the job when Telegram has new input, even after the day's video is done
-- The `✅ Scheduled` alert carries the video itself (contact sheet only as a fallback); long messages with a file are no longer sent twice
+- After scheduling, Telegram gets the thumbnail, the YouTube details (title, description, tags) and the video with the 🗑 / ⏩ buttons
+  (contact sheet only as a fallback); review notes are text only; long messages with a file are no longer sent twice
 - `run.start_after` (default 06:00): a delayed scheduled run on Actions won't start a new day's video at night
 - Your idea first: send the bot `idea: <topic>`, or use `inbox/next.txt`, `inbox/<date>.txt` or a full `inbox/<date>.json`
 - Comments job: playlists, drafted or automatic answers to questions
