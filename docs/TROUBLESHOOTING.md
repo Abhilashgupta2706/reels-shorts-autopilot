@@ -94,6 +94,8 @@ read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| The video was made in the middle of the night | A scheduled run that GitHub delayed by hours. Since `run.start_after` (default 06:00) a scheduled run won't start a new day before then. | Nothing. A manual **Run workflow** still starts it any time. |
+| I got a picture (contact sheet) instead of the video | The video was over Telegram's 50 MB bot limit, or Telegram refused it | Watch it in Uplika → Scheduled. If it keeps happening, the renders are too long or too high-bitrate. |
 | The video is for tomorrow, not today | Today's slot was already taken (in the ledger) or less than `lead_hours` away | Expected. Lower `run.lead_hours` if you want same-day posts closer to the slot. |
 | `no free slot in the next 9 days` | Every slot in the ledger is taken, or `schedule:` is empty | Check `schedule:`. Remove stale rows from `state/ledger.json` if you reset things. |
 | `still waiting at the 21:00 cut-off` | It waited all day (usage limit or manual spec) | The day is skipped. Tomorrow starts fresh. |
