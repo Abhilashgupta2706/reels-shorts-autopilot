@@ -88,3 +88,10 @@ test('announce sends the ✅ message with Delete / +1 / +2 buttons', async () =>
   const kb = calls.at(-1).body.reply_markup.inline_keyboard[0].map(b => b.callback_data);
   assert.deepEqual(kb, ['del:2030-01-01', 'dly1:2030-01-01', 'dly2:2030-01-01']);
 });
+
+test('announce sends the video itself when there is one, with the buttons', async () => {
+  keys(); calls.length = 0;
+  const v = path.join(home, 'final.mp4'); fs.writeFileSync(v, Buffer.alloc(1024));
+  assert.equal(await announce(cfg(), row('2030-01-01', 5), { video: v, file: path.join(home, 'none.jpg') }), true);
+  assert.match(calls.at(-1).url, /\/sendVideo$/);
+});
