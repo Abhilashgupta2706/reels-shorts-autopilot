@@ -95,3 +95,15 @@ test('announce sends the video itself when there is one, with the buttons', asyn
   assert.equal(await announce(cfg(), row('2030-01-01', 5), { video: v, file: path.join(home, 'none.jpg') }), true);
   assert.match(calls.at(-1).url, /\/sendVideo$/);
 });
+
+test('after scheduling: thumbnail, then the YouTube details, then the video with the buttons', async () => {
+  keys(); calls.length = 0;
+  const v = path.join(home, 'final.mp4'), c = path.join(home, 'cover.png');
+  fs.writeFileSync(v, Buffer.alloc(1024)); fs.writeFileSync(c, Buffer.alloc(512));
+  const meta = { title: 'T1', description: 'Line one\n\n#shorts', tags: ['a', 'b'], privacy: 'public' };
+  assert.equal(await announce(cfg(), row('2030-01-01', 5), { video: v, cover: c, meta }), true);
+  const seq = calls.filter(x => x.url.includes('api.telegram.org')).map(x => x.url.split('/').pop());
+  assert.deepEqual(seq, ['sendPhoto', 'sendMessage', 'sendVideo']);
+  const details = calls.find(x => x.url.endsWith('/sendMessage')).body.text;
+  assert.match(details, /TITLE\nT1/); assert.match(details, /DESCRIPTION\nLine one/); assert.match(details, /TAGS\na, b/);
+});

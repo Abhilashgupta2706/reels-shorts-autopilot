@@ -19,8 +19,9 @@ The times below are for `runner: actions` (GitHub Actions). The workflow's cron 
 | slot time | Uplika sends it to YouTube, public | the Short is live |
 | every 3 h | Comments job: playlists, and replies or drafts | `💬 Comments for you (n)` when it drafted answers |
 
-With `approval.enabled: false` there's no question: at ~06:45 it schedules straight away and sends the video with
-the `✅ Scheduled` caption and 🗑 / ⏩ buttons. Do nothing and it goes out; tap 🗑 to cancel or ⏩ to move it.
+With `approval.enabled: false` there's no question: at ~06:45 it schedules straight away and sends three messages:
+the thumbnail, the YouTube details (title, description, tags) and the video with the `✅ Scheduled` caption and
+🗑 / ⏩ buttons. Do nothing and it goes out; tap 🗑 to cancel or ⏩ to move it.
 
 A tap is **not instant** on GitHub Actions. No server is listening, so a tap (✅ ⏭ 🗑 ⏩) or a reply is read at the
 next hourly check-in; the button's spinner stops by itself in the meantime, and the bot confirms once it's applied.
@@ -34,13 +35,13 @@ in the evening is still applied before an overnight slot. To apply it right away
 | 🎬 video + ✅ / ⏭ | Today's Short is ready and uploaded, but not scheduled yet | Watch it. Tap ✅ to schedule it or ⏭ to skip the day. Typing `yes` / `no` works too. |
 | 👍 Scheduling "…" | Your ✅ was read | Nothing |
 | ⏭ Skipped "…" | Your ⏭ was read. Nothing will be posted for that slot. | Nothing |
-| 🎬 the video + ✅ Scheduled "…" + 🗑 / ⏩ buttons | It's in Uplika → Scheduled and goes out at that time. You get the video itself (the 12-frame contact sheet only if the video is over Telegram's 50 MB limit). | Nothing, or tap 🗑 Delete / ⏩ +1 day / ⏩ +2 days, or reply `delete` / `delay 5` |
+| 🖼 Thumbnail, then 📋 Goes to YouTube… (title, description, tags), then 🎬 the video + ✅ Scheduled "…" + 🗑 / ⏩ buttons | It's in Uplika → Scheduled and goes out at that time, exactly as described. The thumbnail is the cover frame (YouTube picks the frame on Shorts; you can change it in the YouTube app). If the video is over Telegram's 50 MB limit, the contact sheet comes instead. | Nothing, or tap 🗑 Delete / ⏩ +1 day / ⏩ +2 days, or reply `delete` / `delay 5` |
 | 🗑 Deleted "…" | Your delete was applied. Nothing reached YouTube. The slot is free again. | Nothing |
 | ⏩ Moved "…" to … | Your delay was applied (same time, N days later) | Nothing. If it says another video is also then, delay one of them again. |
 | "… is already live on YouTube. Reply "delete confirm"…" | You tapped 🗑 after it went out | Reply `delete confirm` to remove it from YouTube, or ignore |
 | ⚠️ Couldn't delete / delay it | Uplika refused (the reason follows) | Do it in Uplika → Scheduled; see TROUBLESHOOTING |
 | ⏰ No answer, so "…" is being scheduled | The deadline passed (`approval.hours_before_slot` before the slot, at the latest `approval.latest`) and `on_timeout: publish` | Tap 🗑 on the `✅ Scheduled` message that follows if you don't want it |
-| 👀 Review found issues in "…" (with `contact.jpg`) | The AI reviewer flagged something in the 12-frame contact sheet. It's advice: with approval on, scheduling still waits for your ✅; with approval off, it's scheduled anyway. | Look at the frames it names, then watch the video in the next message. Tap ⏭ (approval on) or 🗑 Delete (approval off) if you agree. |
+| 👀 Review found issues in "…" | The AI reviewer flagged something in 12 frames of the video. It's advice: with approval on, scheduling still waits for your ✅; with approval off, it's scheduled anyway. | Watch the video that follows. Tap ⏭ (approval on) or 🗑 Delete (approval off) if you agree. |
 | 💡 Got it: today's video will be about "…" | Your idea was found and used as the topic | Nothing |
 | 🎬 Ready to post · … followed by title / description / tags | It couldn't schedule automatically (Uplika not set up or failing), so it sent you everything to post by hand | Post it yourself, then check [TROUBLESHOOTING](TROUBLESHOOTING.md#nothing-gets-scheduled-in-uplika) |
 | ✍️ No AI available today… | Claude, Gemini and Ollama all failed | Paste the attached prompt into any AI and save its JSON as `inbox/<date>.json`, or wait: at `brain.manual.wait_until` it uses the backup queue |
