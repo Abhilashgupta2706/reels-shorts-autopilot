@@ -69,8 +69,12 @@ sleep 10 && gh run watch -R you/my-channel
 
 From then on, the schedule in `autopilot.yml` runs it by itself:
 
-- hourly check-ins from 06:30 to 20:30 IST, which start or continue the day's video;
+- hourly check-ins at :47 from 06:47 to 20:47 IST, plus extra ones at 07:17, 08:17 and 09:17, which start or continue
+  the day's video;
 - comments every 3 hours.
+
+GitHub runs schedules "best effort": runs can start late or be dropped, most often at :00, so the template avoids
+it. If a day is missed, start a run by hand (**Actions → autopilot → Run workflow**).
 
 A check-in normally skips itself once the day's video is done or waiting. If Telegram has a tap or reply the engine
 hasn't seen yet (✅ ⏭ 🗑 ⏩, `delete`, `delay 3`), it runs anyway, so your answer is applied within the hour.
