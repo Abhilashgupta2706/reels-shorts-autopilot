@@ -4,8 +4,11 @@
 name: autopilot
 on:
   schedule:
-    - cron: "0 1-15 * * *"      # hourly 06:30-20:30 IST: start, or continue after a wait
-    - cron: "45 */3 * * *"      # comments
+    # GitHub runs schedules "best effort" and often drops runs at :00, the busiest minute. So: odd minutes, and two
+    # extra check-ins in the morning when the video is made. A run that has nothing to do skips itself in seconds.
+    - cron: "17 1-15 * * *"     # hourly at :47 IST, 06:47-20:47: start, or continue after a wait
+    - cron: "47 1-3 * * *"      # extra morning check-ins at 07:17, 08:17, 09:17 IST
+    - cron: "41 */3 * * *"      # comments (and 🗑 / ⏩ taps at night)
   workflow_dispatch:
     inputs:
       task: { description: "daily or comments", default: daily }
@@ -24,7 +27,7 @@ jobs:
     env:
       AGP_RUNNER: actions
       AGP_HOME: ${{ github.workspace }}
-      TASK: ${{ github.event.inputs.task || (github.event.schedule == '45 */3 * * *' && 'comments' || 'daily') }}
+      TASK: ${{ github.event.inputs.task || (github.event.schedule == '41 */3 * * *' && 'comments' || 'daily') }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
