@@ -51,12 +51,18 @@ brain:
   ollama:
     url: http://127.0.0.1:11434
     model: qwen3:8b
+  humanize: { max_tells: 2 }   # writing-for-the-ear rules in the prompt + send a script back if it has more than this many machine-writing tells · `false` turns it off
   manual:
     inbox: inbox               # drop <YYYY-MM-DD>.json here (or paste it in the panel)
     wait_until: "11:00"        # after this, use the backup queue in ./queue
 
 voice:
-  order: [piper, test]         # add `edge` only if you accept its unofficial endpoint · test = placeholder, never published
+  order: [kokoro, piper, test] # kokoro = natural, free, local (Apache-2.0 model) · piper = lighter fallback · add `edge` only if you accept its unofficial endpoint · test = placeholder, never published
+  kokoro:
+    voice: am_michael          # also am_adam, am_eric, af_heart, af_bella, bm_george, bf_emma … (see voices.bin)
+    speed: 0.97                # 0.9-1.05; slightly under 1 sounds less rushed
+    sentence_gap: 0.30         # seconds of silence after a sentence (a question gets +0.05)
+    lang: en-us
   piper:
     model: voices/en_US-hfc_male-medium.onnx   # check the voice's MODEL_CARD licence before monetising
     sentence_gap: 0.18

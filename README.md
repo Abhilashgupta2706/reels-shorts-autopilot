@@ -25,7 +25,7 @@ Every morning, without you:
 
 1. **Finds what works.** It ranks your categories by views per day (videos 2–45 days old, so new and old uploads are compared fairly).
 2. **Picks a topic and writes the Short** in the shape your style asks for: hook, beats, script, title, description, tags.
-3. **Records the voice locally** (Piper), with word-level timings for captions.
+3. **Records the voice locally** (Kokoro or Piper), with word-level timings for captions.
 4. **Renders the animation frame by frame** in *your* style pack: any canvas page you write, captured in headless Chromium.
 5. **Adds original sound:** synthesized effects and a beat timed to the cuts. No samples, no licensed music.
 6. **Checks the result:** loudness, black or frozen frames, metadata limits, and a vision model reviewing a 12-frame contact sheet.
@@ -196,7 +196,7 @@ Posting every day is easy with this tool. That doesn't make every video worth po
 
 - **Keep the review window.** YouTube's and Instagram's rules on inauthentic, repetitive and mass-produced content apply to your accounts.
 - **Check facts.** Specs are validated for structure, not truth.
-- **Voices:** Piper voices have different licences; read the voice's `MODEL_CARD` before monetising.
+- **Voices:** Kokoro-82M is released under Apache-2.0 (weights and voices), which allows monetised use; its phonemizer, espeak-ng, is GPL and is only called as a library. Piper voices have different licences; read the voice's `MODEL_CARD` before monetising.
 - **Claude plans:** running a consumer plan unattended may not fit Anthropic's terms; use an API key beyond personal use.
 - **Stay original:** the engine draws everything in code. Don't add third-party clips, logos or copied hooks.
 
@@ -220,7 +220,7 @@ deploy/      server setup, systemd timers, GitHub Actions template
 - [ ] Instant ✅ / ⏭ on GitHub Actions through a Telegram webhook (today an answer waits for the next hourly run)
 - [ ] CI runs `npm run test:unit` on every pull request
 - [ ] `npm run doctor` setup check ([#1](../../issues/1))
-- [ ] Kokoro voice ([#4](../../issues/4)) and Hindi narration ([#5](../../issues/5))
+- [x] Kokoro voice ([#4](../../issues/4)) and Hindi narration ([#5](../../issues/5))
 - [ ] More community style packs
 - [ ] Web panel (Firebase): paste specs, watch progress, cancel a post
 - [ ] Long-form (16:9) chapters

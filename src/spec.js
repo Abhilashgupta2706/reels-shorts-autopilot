@@ -1,6 +1,7 @@
 // The spec: the ONE JSON a brain (Claude, Gemini, a local model, you) produces for a video.
 // Core fields are checked here; everything else belongs to the style pack (its schema.json + check()).
 import Ajv from 'ajv';
+import { tells } from './humanize.js';
 
 const CORE = {
   type: 'object',
@@ -46,7 +47,8 @@ export function scriptOf(spec, style, platform) {
 }
 
 const HYPE = /game[- ]changer|revolutionary|fast-paced world|unlock the power|\bdelve\b/i;
-// ctx (optional): { variant, platforms } of today's job, handed to the style's check(spec, ctx).
+// ctx (optional): { variant, platforms, humanize } of today's job, handed to the style's check(spec, ctx).
+// ctx.humanize = { max_tells } turns on the spoken-script check of skills/humanization (a cluster of machine-writing habits sends the script back).
 export function check(spec, style, ctx = {}) {
   const errors = [];
   if (!spec || typeof spec !== 'object') return { ok: false, errors: ['spec is not a JSON object'] };
@@ -65,6 +67,10 @@ export function check(spec, style, ctx = {}) {
     if (!wc) wc = n;
     if (n < lo || n > hi) errors.push(`narration${tag} is ${n} words; this style wants ${lo}-${hi}`);
     if (HYPE.test(script)) errors.push(`narration${tag} uses banned hype words`);
+    if (ctx.humanize && !pf?.skipTells) {
+      const t = tells(stripMarks(script));
+      if (t && t.hits > (ctx.humanize.max_tells ?? 2)) errors.push(`narration${tag} sounds machine-written (${t.hits} tells: ${t.found.slice(0, 5).join('; ')}). Rewrite those lines the way a person would say them: say the plain fact, no contrast frames, no stock phrases, no hype`);
+    }
   }
   if (/[<>]/.test(spec.title)) errors.push('title cannot contain < or >');
   return { ok: errors.length === 0, errors, words: wc };

@@ -95,6 +95,8 @@ read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.
 | Log says | Cause | Fix |
 |---|---|---|
 | `voice model missing` | The Piper model wasn't downloaded | VM: `bash deploy/setup.sh`. Actions: the workflow downloads it; re-run. |
+| `kokoro files missing` | `voices/kokoro-v1.0.onnx` or `voices/voices-v1.0.bin` isn't there, or `pip install kokoro-onnx soundfile` wasn't run | VM: `bash deploy/setup.sh`. Actions: the workflow downloads them; re-run. The run falls to the next voice in `voice.order`. |
+| `sounds machine-written (N tells…)` | The script has a cluster of AI-writing habits | The brain rewrites it automatically. If it keeps failing, raise `brain.humanize.max_tells` or set `brain.humanize: false`. |
 | `renderer page failed` | The style's page threw a JS error | Run `npm run produce -- spec.json` locally and read the error. If a custom scene broke it, the engine retries without it. |
 | `qc failed: … black frames / frozen / loudness` | A broken render or silent audio | Re-run. If it repeats, render the same spec locally and watch `final.mp4`. |
 | `qc warnings: duration 75 s` | Only a warning: the script is longer than the target | Lower `words` in the style's `style.json` |

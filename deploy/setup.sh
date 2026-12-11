@@ -15,7 +15,7 @@ fi
 echo "== python: renderer, sound, voices"
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -q playwright numpy scipy piper-tts
+pip install -q playwright numpy scipy piper-tts kokoro-onnx soundfile
 python -m playwright install --with-deps chromium
 
 echo "== free local voice (Piper)"
@@ -24,6 +24,11 @@ V=en_US-hfc_male-medium
 B=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_male/medium
 [ -f voices/$V.onnx ] || { curl -fsSL -o voices/$V.onnx $B/$V.onnx; curl -fsSL -o voices/$V.onnx.json $B/$V.onnx.json; curl -fsSL -o voices/$V.MODEL_CARD $B/MODEL_CARD || true; }
 echo "   check voices/$V.MODEL_CARD for the licence before monetising"
+
+echo "== free local voice (Kokoro-82M, Apache-2.0: more natural than Piper; the engine uses it when voice.order lists it)"
+K=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+[ -f voices/kokoro-v1.0.onnx ] || curl -fsSL -o voices/kokoro-v1.0.onnx $K/kokoro-v1.0.onnx
+[ -f voices/voices-v1.0.bin ] || curl -fsSL -o voices/voices-v1.0.bin $K/voices-v1.0.bin
 
 echo "== node packages + Claude Code"
 npm install --no-audit --no-fund

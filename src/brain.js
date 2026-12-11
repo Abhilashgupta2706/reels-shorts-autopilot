@@ -17,6 +17,7 @@ const check = spec => checkSpec(spec, style(), ctxNow);
 import { panelInbox, tell } from './notify.js';
 import { latestIdea } from './approve.js';
 import { theme } from './produce.js';
+import { rules as humanRules } from './humanize.js';
 
 export function specPrompt(cfg, job, { forClaude = false } = {}) {
   const a = job.s.analysis || {};
@@ -38,7 +39,7 @@ export function specPrompt(cfg, job, { forClaude = false } = {}) {
       ? 'Write the JSON to ./spec.json (this folder). Then reply with just: DONE <title>'
       : 'Reply with the JSON object only. No markdown, no comments, no text before or after it.',
   };
-  const base = S.prompt.replace(/{{(\w+)}}/g, (_, k) => String(fill[k] ?? ''));
+  const base = S.prompt.replace(/{{(\w+)}}/g, (_, k) => String(fill[k] ?? '')) + (cfg.brain.humanize === false ? '' : humanRules());
   return job.s.idea
     ? `${base}\n\nTODAY'S TOPIC, chosen by the channel owner: "${job.s.idea}". Make the video about this. Keep every other rule above.`
     : base;
@@ -226,7 +227,7 @@ async function ownerInput(cfg, job) {
 }
 
 export async function writeSpec(cfg, job) {
-  ctxNow = checkCtx(cfg, job, style());
+  ctxNow = { ...checkCtx(cfg, job, style()), ...(cfg.brain.humanize === false ? {} : { humanize: { max_tells: cfg.brain.humanize?.max_tells ?? 2 } }) };
   const own = await ownerInput(cfg, job);
   if (own.spec) { writeJSON(job.f('spec.json'), own.spec); return { spec: own.spec, brain: 'you (inbox)' }; }
   const tried = job.s.brainFailed || [];

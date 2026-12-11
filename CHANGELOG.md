@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+- Kokoro voice (`voice.order: [kokoro, …]`, `voice.kokoro.voice/speed/sentence_gap`): free, local, Apache-2.0, far more natural than Piper; sentence gaps depend on the punctuation. Piper and Kokoro share one per-sentence method (cache, word timings). `deploy/setup.sh` and the Actions template install it
+- Humanization: `skills/humanization/` (an Agent Skill: patterns, writing for the ear, a tell counter) is bundled; the brain prompt gets its spoken-writing rules and a script with more than `brain.humanize.max_tells` (default 2) machine-writing tells is sent back for a rewrite. `brain.humanize: false` turns it off
+
 - Tracks: a track pauses while `max_queued` (default `posts_per_day + 1`) of its posts are already scheduled, so a track with fewer slots than days doesn't queue for ever; `node src/run.js idle` (exit 0 = nothing to do) and the Actions workflow gate use it, because track jobs are named `<date>-<track>-<n>`
 
 - Tracks: switching to `tracks:` mid-day continues today's existing single-video job as the first track's first post instead of starting a second one
