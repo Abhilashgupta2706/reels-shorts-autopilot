@@ -1,7 +1,7 @@
 {
   "name": "reels-shorts-autopilot",
   "version": "1.0.0",
-  "description": "Self-hosted autopilot that writes, renders, reviews and schedules one code-animated YouTube Short a day, with free fallbacks for every step.",
+  "description": "Self-hosted autopilot that writes, renders, reviews and schedules one code-animated short video a day as a YouTube Short, an Instagram Reel, or both, with free fallbacks for every step.",
   "type": "module",
   "private": true,
   "engines": {

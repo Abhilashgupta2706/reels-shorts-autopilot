@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// reels-shorts-autopilot. One Short a day, start to scheduled, with checkpoints so nothing is redone.
+// reels-shorts-autopilot. One short video a day (YouTube Short and/or Instagram Reel), start to scheduled, with checkpoints so nothing is redone.
 //   node src/run.js daily            the daily job (vm: loops until done; actions: one pass, cron re-runs it)
 //   node src/run.js comments         housekeeping + comment replies (run every few hours)
 //   node src/run.js produce <spec>   make a video from a spec file, no publishing (testing)

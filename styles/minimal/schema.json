@@ -16,6 +16,13 @@
         }
       }
     },
-    "outro": { "type": "string" }
+    "outro": { "type": "string" },
+    "instagram": {
+      "type": "object",
+      "properties": {
+        "caption": { "type": "string", "maxLength": 2200 },
+        "hashtags": { "type": "array", "maxItems": 15, "items": { "type": "string", "maxLength": 40 } }
+      }
+    }
   }
 }
