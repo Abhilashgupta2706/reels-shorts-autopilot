@@ -207,7 +207,7 @@ engine/      frame capture, captions alignment, sound effects, beat, mix, metada
 styles/      style packs: how videos look and how their script is shaped (ships `minimal` only)
 themes/      who videos are from: name, tagline, accent colours
 src/         the agent: run · brain · spec · style · produce · voice · qc · approve · manage · publish · uplika · comments · analyze
-docs/        OPERATIONS.md · TROUBLESHOOTING.md · ARCHITECTURE.md · STYLES.md
+docs/        OPERATIONS.md · TROUBLESHOOTING.md · ARCHITECTURE.md · STYLES.md · TRACKS.md
 AGENTS.md    the map + rules for AI assistants (and humans) changing the engine
 test/        unit tests with fake Telegram + Uplika (npm run test:unit)
 deploy/      server setup, systemd timers, GitHub Actions template

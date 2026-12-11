@@ -76,6 +76,13 @@ approval:                      # needs Uplika + Telegram
   hours_before_slot: 2         # deadline = this long before the post time …
   latest: "23:00"              # … but no later than this the same day
 
+# Optional: separate streams (Shorts, Reels, long videos), each with its own schedule, posts per day, platforms and style.
+# Leave this out for one video a day to publish.platforms. See docs/TRACKS.md.
+# tracks:
+#   shorts: { platforms: [youtube], posts_per_day: 1 }
+#   reels:  { platforms: [instagram], posts_per_day: 2, schedule: { mon: ["12:15", "20:30"] } }
+#   deep:   { kind: long, platforms: [youtube], posts_per_day: 1, schedule: { sun: "10:00" } }
+
 publish:
   platforms: [youtube]         # where each video goes: [youtube] Shorts only · [instagram] Reels only · [youtube, instagram] both
                                # (same video, same time, one Uplika post per platform; 🗑 / ⏩ act on all of them)

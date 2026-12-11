@@ -114,3 +114,25 @@ export const ledger = {
   add(row) { const a = this.all(); a.push(row); writeJSON(this.file, a); },
   update(date, patch) { const a = this.all(); const r = a.find(x => x.date === date); if (r) Object.assign(r, patch); writeJSON(this.file, a); },
 };
+
+// ---------- tracks: separate daily streams (e.g. Shorts, Instagram Reels, long videos) ----------
+// `tracks:` in config.yaml gives each stream its own posting times, platforms, posts per day and (optionally) style, theme
+// and channel wording. No `tracks:` = the single daily video of old. A track's jobs are named <date>-<track>-<n>.
+export const tracksOf = cfg => (cfg.tracks && Object.keys(cfg.tracks).length ? Object.entries(cfg.tracks) : null);
+// What the finished file must be. Default: a vertical Short/Reel. `kind: long` (or `video:` in a track) makes a landscape long video.
+const VIDEO = {
+  short: { width: 1080, height: 1920, min_seconds: 25, max_seconds: 120, warn_over_seconds: 70, shorts_tag: true },
+  long: { width: 1920, height: 1080, min_seconds: 120, max_seconds: 3600, warn_over_seconds: 3600, shorts_tag: false },
+};
+export const videoOf = cfg => cfg._video || VIDEO.short;
+export function forTrack(cfg, name) {
+  const t = cfg.tracks?.[name];
+  if (!t) throw new Error(`unknown track "${name}"`);
+  if (t.kind && !VIDEO[t.kind]) throw new Error(`track ${name}: kind must be short or long`);
+  return { ...cfg, _track: name, _video: { ...VIDEO[t.kind || 'short'], ...(t.video || {}) }, _firstTrack: Object.keys(cfg.tracks)[0],
+    ...(t.style ? { style: t.style } : {}), ...(t.theme ? { theme: t.theme } : {}),
+    schedule: t.schedule || cfg.schedule, channel: { ...cfg.channel, ...(t.channel || {}) },
+    publish: { ...cfg.publish, platforms: t.platforms?.length ? t.platforms : cfg.publish.platforms } };
+}
+// the ledger rows of this track (rows from before tracks existed belong to the first track)
+export const rowsOf = (cfg, rows = ledger.all()) => (cfg._track ? rows.filter(r => (r.track ?? cfg._firstTrack) === cfg._track) : rows);

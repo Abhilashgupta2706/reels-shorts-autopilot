@@ -7,11 +7,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig, Job, ledger, today, local, atLocal, isoLocal, whenLocal, sleep, Wait, p, h, readJSON, writeJSON } from './lib.js';
+import { loadConfig, Job, ledger, tracksOf, forTrack, rowsOf, today, local, atLocal, isoLocal, whenLocal, sleep, Wait, p, h, readJSON, writeJSON } from './lib.js';
 import { analyze } from './analyze.js';
 import { writeSpec, reviewSheet } from './brain.js';
 import { check as checkSpec } from './spec.js';
 import { loadStyle, style } from './style.js';
+import { nextSlot } from './slots.js';
 import { outputsOf, view, withOutput, checkCtx, forOutputs, outputFor } from './outputs.js';
 import { pickVariant } from './variants.js';
 let jobCtx = {};   // today's variant + platforms, for the style's check(spec, ctx)
@@ -26,28 +27,14 @@ import { runComments, housekeeping } from './comments.js';
 import { tell, mirror } from './notify.js';
 import { authorize } from './youtube.js';
 
-const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 class Fatal extends Error {}
 
-function nextSlot(cfg) {
-  const lead = Date.now() + (cfg.run.lead_hours ?? 3) * 36e5;
-  const used = new Set(ledger.all().filter(r => !r.deleted).map(r => new Date(r.slot).getTime()));
-  const l = local(cfg);
-  for (let k = 0; k < 9; k++) {
-    const day = new Date(Date.UTC(l.y, l.mo - 1, l.d + k));
-    const hhmm = cfg.schedule[DAYS[day.getUTCDay()]];
-    if (!hhmm) continue;
-    const t = atLocal(cfg, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hhmm);
-    if (t.getTime() >= lead && !used.has(t.getTime())) return t;
-  }
-  throw new Error('no free slot in the next 9 days');
-}
 
 // Pick today's variant (format, skin, hook, ending … as the style defines them) once; it is kept in job state.
 function pickFor(cfg, job) {
   const def = style().variants;
   if (!def) return null;
-  const v = pickVariant(def, ledger.all(), { seed: job.date, platforms: outputsOf(cfg, style()) || (cfg.publish.platforms?.length ? cfg.publish.platforms : ['youtube']) });
+  const v = pickVariant(def, rowsOf(cfg), { seed: job.date, platforms: outputsOf(cfg, style()) || (cfg.publish.platforms?.length ? cfg.publish.platforms : ['youtube']) });
   job.note(`variant: ${Object.entries(v).map(([a, x]) => `${a}=${typeof x === 'object' ? Object.entries(x).map(([p, y]) => `${p}:${y}`).join('/') : x}`).join(' ')}`);
   return v;
 }
@@ -128,7 +115,7 @@ async function step(cfg, job) {
         const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
       }
       const res = await publish(cfg, job);
-      const row = { date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
+      const row = { date: job.date, ...(s.track ? { track: s.track } : {}), slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
       ledger.add(row);
       const meta = { ...postMeta(cfg, job), failed: res.failed };
       const outs = outputsOf(cfg, style()), main = view(job, outs?.[0]), cov = view(job, outputFor(outs, 'instagram'));
@@ -154,19 +141,37 @@ function carryClaude(cfg, dir) {
   if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true });
 }
 
+// The daily job. Without `tracks:` in the config it makes today's one video. With tracks, each track (Shorts, Reels, …) has its
+// own posts_per_day, schedule and platforms; its jobs run one after the other (<date>-<track>-1, -2 …), and a track that is
+// waiting (usage limit, your answer) doesn't hold up the others.
 async function daily(cfg) {
   await manage(cfg).catch(e => console.warn('manage:', e.message));   // 🗑 / ⏩ answers for posts already scheduled
-  const date = today(cfg), job = new Job(cfg, date);
-  if (job.stage === 'done' || job.s.failed) return console.log(`${date}: ${job.s.failed ? 'failed earlier: ' + job.s.failed : 'done'}`);
+  const tr = tracksOf(cfg);
+  if (!tr) return void await runDay(cfg, today(cfg));
+  for (const [name, t] of tr) {
+    const tc = forTrack(cfg, name);
+    await loadStyle(tc);
+    for (let n = 1; n <= (t.posts_per_day || 1); n++) {
+      const st = await runDay(tc, `${today(cfg)}-${name}-${n}`);
+      if (st === 'waiting') break;           // the next post of this track starts after this one is scheduled
+    }
+  }
+}
+
+// → 'done' | 'failed' | 'waiting'
+async function runDay(cfg, date) {
+  const job = new Job(cfg, date);
+  if (job.stage === 'done' || job.s.failed) { console.log(`${date}: ${job.s.failed ? 'failed earlier: ' + job.s.failed : 'done'}`); return job.s.failed ? 'failed' : 'done'; }
   const l = local(cfg), giveUp = atLocal(cfg, l.y, l.mo, l.d, cfg.run.give_up_at || '21:00');
-  if (job.s.waitUntil && new Date(job.s.waitUntil) > new Date() && cfg.run.runner === 'actions' && process.env.AGP_FORCE !== '1') return console.log(`waiting until ${job.s.waitUntil}`);
+  if (job.s.waitUntil && new Date(job.s.waitUntil) > new Date() && cfg.run.runner === 'actions' && process.env.AGP_FORCE !== '1') { console.log(`${date}: waiting until ${job.s.waitUntil}`); return 'waiting'; }
   // Actions: a delayed or stray scheduled run must not start tomorrow's video in the middle of the night.
   // A manual "Run workflow" (or AGP_START_NOW=1) still starts it at any time.
   const startAfter = cfg.run.start_after || '06:00', hm = `${String(l.h).padStart(2, '0')}:${String(l.mi).padStart(2, '0')}`;
   if (job.stage === 'slot' && cfg.run.runner === 'actions' && hm < startAfter
       && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' && process.env.AGP_START_NOW !== '1') {
-    return console.log(`${date}: not starting before ${startAfter} (now ${hm}); a manual run starts it any time`);
+    console.log(`${date}: not starting before ${startAfter} (now ${hm}); a manual run starts it any time`); return 'waiting';
   }
+  if (cfg._track && job.s.track !== cfg._track) job.set({ track: cfg._track });
   carryClaude(cfg, 'in');
   // a fresh machine (GitHub Actions) has no work files: redo production from the voice, keeping the spec
   const v0 = view(job, outputsOf(cfg, style())?.[0]);   // with per-platform outputs, the files are in work/<date>/<platform>/
@@ -192,7 +197,7 @@ async function daily(cfg) {
             throw new Fatal(`still waiting at the ${cfg.run.give_up_at} cut-off (${e.message})`);
           }
           await mirror(cfg, job);
-          if (cfg.run.runner === 'actions') return;
+          if (cfg.run.runner === 'actions') return 'waiting';
           await sleep(Math.max(60000, e.until - Date.now()));
           continue;
         }
@@ -204,9 +209,11 @@ async function daily(cfg) {
       } finally { await mirror(cfg, job); }
     }
     job.note('done for today');
+    return 'done';
   } catch (e) {
     job.set({ failed: e.message });
-    await tell(cfg, `❌ Today's Short stopped: ${e.message}\nLog: state/jobs/${date}.json`);
+    await tell(cfg, `❌ ${cfg._track ? `The ${cfg._track} video (${date})` : "Today's video"} stopped: ${e.message}\nLog: state/jobs/${date}.json`);
+    return 'failed';
   } finally { carryClaude(cfg, 'out'); }
 }
 const STAGES_BEFORE_PUBLISH = ['slot', 'analysis', 'spec', 'voice', 'build', 'render', 'audio', 'qc', 'review'];
@@ -248,7 +255,12 @@ switch (cmd) {
   case 'comments': await manage(cfg).catch(e => console.warn('manage:', e.message)); await runComments(cfg); break;
   case 'produce': await produce(cfg, path.resolve(process.env.AGP_CWD || process.cwd(), arg), flags); break;
   case 'analyze': { const j = new Job(cfg, `analyze-${today(cfg)}`); console.log(await analyze(cfg, j)); break; }
-  case 'status': { const j = readJSON(h('state', 'jobs', `${today(cfg)}.json`)); console.log(j ? `${j.date} · ${j.stage} · ${j.spec?.title || ''}\n${j.log.slice(-15).join('\n')}` : 'no job today yet'); break; }
+  case 'status': {
+    const dir = h('state', 'jobs'), names = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.startsWith(today(cfg)) && f.endsWith('.json')).sort() : [];
+    for (const f of names) { const j = readJSON(path.join(dir, f)); console.log(`${j.date} · ${j.stage} · ${j.spec?.title || ''}\n${j.log.slice(-15).join('\n')}`); }
+    if (!names.length) console.log('no job today yet');
+    break;
+  }
   case 'probe-uplika': await probeUplika(cfg); break;
   case 'youtube-auth': await authorize(cfg); break;
   default: console.log('usage: node src/run.js daily|comments|produce <spec.json> [--voice=test]|analyze|status|probe-uplika|youtube-auth');
