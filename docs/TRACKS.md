@@ -25,6 +25,7 @@ tracks:
   reels:
     platforms: [instagram]
     posts_per_day: 2
+    # max_queued: 3                # optional: how many future posts may be scheduled before it pauses
     style: styles/reels           # its own style pack: hooks, formats, prompt, look
     schedule: { mon: ["12:15", "20:30"], tue: ["12:15", "20:30"] }   # a time or a list of times per weekday
     channel: { promise: "one tech idea in 40 seconds" }              # overrides channel wording for this track
@@ -44,6 +45,11 @@ tracks:
   *started* per day; `schedule` says when they go out.
 - **Rotation is per track.** The category rotation and the style's `variants.json` look at that track's own history, so a Reel is not
   forced to differ from yesterday's Short, only from the last Reels. Topics are avoided across all tracks, so the same title is not made twice.
+- A track doesn't run ahead of its schedule: it makes a new video only while fewer than `max_queued` of its posts are scheduled for the future
+  (default `posts_per_day + 1`). Without this, a track with fewer slots than days (a weekday left out of its schedule) would queue further
+  and further ahead until no slot is free.
+- `node src/run.js idle` exits 0 when a run would do nothing (every job of today finished, failed or waiting, and no track needs a new
+  one). The GitHub Actions workflow uses it to skip its long setup on a check-in with nothing to do.
 - Everything keyed by a post (🗑 / ⏩ buttons, `delete`, `delay N`, the ledger) works **per post**: deleting one Reel leaves the Short alone.
 - Ledger rows from before you added tracks count as the first track's, and a job already started today under the old single-video name carries on as the first track's first post (so switching mid-day doesn't make a second video).
 - A track that doesn't post to YouTube skips the YouTube channel stats.

@@ -62,3 +62,18 @@ test('kind: long makes a landscape long video: its own size, length limits and n
   assert.equal(fullDescription(spec, { shorts: false }), spec.description);
   assert.throws(() => forTrack(cfg({ tracks: { a: { kind: 'huge' } } }), 'a'), /kind must be/);
 });
+
+test('a track stops making videos once enough posts are queued (default posts_per_day + 1, or max_queued)', async () => {
+  const { queuedFull } = await import('../src/slots.js');
+  const x = cfg({ schedule: every('18:00'), tracks: { q: { platforms: ['instagram'], posts_per_day: 1 } } });
+  const t = forTrack(x, 'q'), spec = x.tracks.q;
+  const future = h => new Date(Date.now() + h * 36e5).toISOString();
+  ledger.add({ date: 'q1', track: 'q', slot: future(30) });
+  assert.equal(queuedFull(t, spec), false);                      // 1 queued, cap 2
+  ledger.add({ date: 'q2', track: 'q', slot: future(54) });
+  assert.equal(queuedFull(t, spec), true);                       // 2 queued
+  assert.equal(queuedFull(t, { ...spec, max_queued: 3 }), false);
+  ledger.add({ date: 'q3', track: 'q', slot: future(78), deleted: true });   // deleted posts don't count
+  ledger.add({ date: 'q4', track: 'q', slot: new Date(Date.now() - 36e5).toISOString() });   // already posted
+  assert.equal(queuedFull(t, { ...spec, max_queued: 3 }), false);
+});
