@@ -5,7 +5,7 @@ how to test, and the rules a change must follow. Human contributors: see also [C
 
 ## What this is
 
-A self-hosted agent that makes one YouTube Short a day. It picks a topic, writes a script (a JSON **spec**),
+A self-hosted agent that makes one short vertical video a day and posts it as a YouTube Short, an Instagram Reel, or both (`publish.platforms`). It picks a topic, writes a script (a JSON **spec**),
 voices it, renders it frame by frame from a **style pack**, mixes original sound, checks it, asks the owner on
 Telegram (✅ / ⏭), then schedules it through Uplika. This repo is the **engine only**. It has no channel's look.
 A channel's look, settings and data live in the owner's own private folder or repo (`AGP_HOME`).
@@ -23,14 +23,14 @@ A channel's look, settings and data live in the owner's own private folder or re
 | `src/run.js` | CLI and the daily state machine: slot → analysis → spec → voice → build → render → audio → qc → review → **approve** → publish → post |
 | `src/lib.js` | config, `AGP_HOME`, time zone helpers, `Job` (checkpointed state), `ledger`, `Wait` |
 | `src/brain.js` | writes the spec: owner input first (`inbox/`, Telegram `idea:`), then Claude Code → Gemini → Ollama → manual/queue; also the review |
-| `src/spec.js` | validation: core schema + the style's schema + `style.check()` |
+| `src/spec.js` | validation (core schema + the style's schema + `style.check()`); YouTube description, Instagram caption and first-comment hashtags built from the spec |
 | `src/style.js` | loads a style pack (`style.json`, `prompt.md`, `schema.json`, `style.js`) |
 | `src/produce.js` | voice → build (style's `build()`) → render → audio; engine scripts can be overridden by `<style>/engine/` |
 | `src/voice.js` | Piper / Edge / test voice + word timings |
 | `src/qc.js` | resolution, duration, loudness, black/frozen frames, contact sheet |
 | `src/approve.js` | Telegram ✅ / ⏭ question, reading answers across runs, `idea:` messages |
 | `src/manage.js` | after scheduling: the `✅ Scheduled` message with 🗑 Delete / ⏩ delay, and applying those later (`telegram-seen.json`) |
-| `src/uplika.js`, `src/publish.js` | Uplika REST (presign → upload → complete → post with `scheduledAt`; PATCH to move, DELETE to remove); adapter chain Uplika → YouTube API → Telegram hand-off |
+| `src/uplika.js`, `src/publish.js` | Uplika REST (presign → upload → complete → post with `scheduledAt`; PATCH to move, DELETE to remove), one post per platform in `publish.platforms` (YouTube, Instagram); adapter chain Uplika → YouTube API → Telegram hand-off |
 | `src/notify.js` | Telegram messages (returns whether it was delivered) + optional Firestore mirror |
 | `src/comments.js`, `src/analyze.js`, `src/youtube.js` | comments job, category ranking, YouTube API |
 | `engine/` | Python/shell: frame capture, captions, keyword marks, SFX, beat, mix, metadata |
@@ -58,7 +58,7 @@ node --check src/*.js  # syntax
    post or message that wasn't confirmed must throw (see `notify.tell()` and `viaNotify()`).
 4. **Checkpoints stay honest:** every stage must be safe to re-run after a crash or on a fresh CI machine. Store
    what later stages need in job state (`job.set`). Never assume `work/` files survive between GitHub Actions runs.
-5. **No double posts:** anything that publishes is idempotent: job state (`uplikaPost`) plus an `Idempotency-Key`.
+5. **No double posts:** anything that publishes is idempotent: job state (`uplikaPosts`, one per platform) plus an `Idempotency-Key`.
 6. **Secrets** only from the environment (`env(...)`), never in files, logs or Telegram messages.
 7. **Every external service is optional.** A missing key switches off one feature and never crashes the run.
    Document it in the README's "Accounts and keys you need" table, `.env.example` and
