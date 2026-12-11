@@ -45,7 +45,7 @@ export function detailsText(cfg, row, meta = {}) {
 // Sent right after scheduling, in this order: the cover frame, the details per platform, then the video itself
 // with the 🗑 / ⏩ buttons. Falls back to the contact sheet or plain text if the video can't be sent.
 // Returns true if Telegram took the message with the buttons.
-export async function announce(cfg, row, { video, file, cover, meta } = {}) {
+export async function announce(cfg, row, { video, file, cover, meta, extra = [] } = {}) {
   const { token, chat } = tg(cfg);
   if (!token || !chat) return false;
   const failed = Object.keys(meta?.failed || {}).map(p => NAMES[p] || p);
@@ -63,6 +63,14 @@ export async function announce(cfg, row, { video, file, cover, meta } = {}) {
   }
   if (meta) for (const d of detailsText(cfg, row, meta)) {
     for (let i = 0; i < d.length; i += 3900) await call(token, 'sendMessage', { chat_id: chat, text: d.slice(i, i + 3900), disable_web_page_preview: true }).catch(e => console.warn('announce details:', e.message));
+  }
+  for (const x of extra) {                       // the other platforms' versions (styles with per-platform outputs), no buttons
+    if (!x.file || !fs.existsSync(x.file) || fs.statSync(x.file).size >= 49e6) continue;
+    const form = new FormData();
+    form.append('chat_id', chat); form.append('caption', `📱 ${NAMES[x.label] || x.label} version of "${row.title}"`);
+    form.append('supports_streaming', 'true'); form.append('width', '1080'); form.append('height', '1920');
+    form.append('video', new Blob([fs.readFileSync(x.file)], { type: 'video/mp4' }), path.basename(x.file));
+    await call(token, 'sendVideo', null, form).catch(e => console.warn('announce extra video:', e.message));
   }
   const reply_markup = { inline_keyboard: [[
     { text: '🗑 Delete', callback_data: `del:${row.date}` },

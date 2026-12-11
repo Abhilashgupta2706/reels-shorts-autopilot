@@ -1,7 +1,8 @@
 // Style packs: everything about how a video LOOKS lives in a style folder, not in the engine.
 //
 //   styles/<name>/
-//     style.json   { name, description, words: [min, max], cover_time, claude_note? }
+//     style.json   { name, description, words: [min, max], cover_time, claude_note?, outputs? }
+//     variants.json  optional: axes the engine rotates without repeating (see variants.js)
 //     prompt.md    the brief every brain gets (placeholders like {{name}}, {{pillar}}, {{output}})
 //     schema.json  JSON Schema for the style's spec (on top of the core fields in spec.js)
 //     style.js     ES module: segments(spec), check?(spec), build(ctx)  (see docs/STYLES.md)
@@ -26,6 +27,7 @@ export async function loadStyle(cfg) {
     dir, mod,
     meta: readJSON(path.join(dir, 'style.json'), {}),
     schema: readJSON(path.join(dir, 'schema.json'), null),
+    variants: readJSON(path.join(dir, 'variants.json'), null),
     prompt: fs.readFileSync(path.join(dir, 'prompt.md'), 'utf8'),
   };
   return cached;

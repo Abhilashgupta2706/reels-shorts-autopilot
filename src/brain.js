@@ -10,7 +10,10 @@ import { randomUUID } from 'node:crypto';
 import { sh, p, h, env, readJSON, writeJSON, Wait, today, local, atLocal } from './lib.js';
 import { check as checkSpec } from './spec.js';
 import { style } from './style.js';
-const check = spec => checkSpec(spec, style());
+import { checkCtx } from './outputs.js';
+import { variantFill } from './variants.js';
+let ctxNow = {};   // today's variant + platforms, for the style's check(spec, ctx)
+const check = spec => checkSpec(spec, style(), ctxNow);
 import { panelInbox, tell } from './notify.js';
 import { latestIdea } from './approve.js';
 import { theme } from './produce.js';
@@ -27,6 +30,7 @@ export function specPrompt(cfg, job, { forClaude = false } = {}) {
     avoidPatterns: (a.avoidPatterns || []).join(', ') || 'none',
     research: forClaude ? 'Use WebSearch to check what is trending this week in this area (developer news, popular Shorts topics) before choosing. Patterns only: never copy anyone\'s title, hook or script.' : '',
     styleDir: S.dir,
+    ...variantFill(S.variants, job.s.variant),   // {{variant}}, {{variant_format}}, {{variant_format_brief}}, {{variant_ending_instagram}} …
     extra: forClaude && cfg.brain.claude_code.write_custom_scene && S.meta.claude_note
       ? `\n${S.meta.claude_note.replace(/{{styleDir}}/g, S.dir)} Do not render or publish anything.`
       : '',
@@ -222,6 +226,7 @@ async function ownerInput(cfg, job) {
 }
 
 export async function writeSpec(cfg, job) {
+  ctxNow = checkCtx(cfg, job, style());
   const own = await ownerInput(cfg, job);
   if (own.spec) { writeJSON(job.f('spec.json'), own.spec); return { spec: own.spec, brain: 'you (inbox)' }; }
   const tried = job.s.brainFailed || [];

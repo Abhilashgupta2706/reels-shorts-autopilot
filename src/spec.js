@@ -37,15 +37,17 @@ export function stripMarks(text) {
 export const wordCount = t => stripMarks(t).split(/\s+/).filter(Boolean).length;
 
 // Narration segments in spoken order, with token offsets (one token = one caption word).
-export function scriptOf(spec, style) {
-  const segs = style.mod.segments(spec).filter(s => s.text && s.text.trim()).map(s => ({ ...s, text: s.text.trim() }));
+// `platform` is only set for styles with per-platform outputs; segments(spec, platform) may then differ (e.g. the outro).
+export function scriptOf(spec, style, platform) {
+  const segs = style.mod.segments(spec, platform).filter(s => s.text && s.text.trim()).map(s => ({ ...s, text: s.text.trim() }));
   let idx = 0;
   for (const s of segs) { s.from = idx; s.tokens = stripMarks(s.text).split(' ').filter(Boolean); idx += s.tokens.length; }
   return { marked: segs.map(s => s.text).join(' '), segs, tokens: idx };
 }
 
 const HYPE = /game[- ]changer|revolutionary|fast-paced world|unlock the power|\bdelve\b/i;
-export function check(spec, style) {
+// ctx (optional): { variant, platforms } of today's job, handed to the style's check(spec, ctx).
+export function check(spec, style, ctx = {}) {
   const errors = [];
   if (!spec || typeof spec !== 'object') return { ok: false, errors: ['spec is not a JSON object'] };
   if (!coreValidate(spec)) errors.push(...coreValidate.errors.map(e => `${e.instancePath || '(root)'} ${e.message}`));
@@ -55,12 +57,16 @@ export function check(spec, style) {
     if (!v(spec)) errors.push(...v.errors.map(e => `${e.instancePath || '(root)'} ${e.message}`));
   }
   if (errors.length) return { ok: false, errors };
-  try { errors.push(...(style.mod.check?.(spec) || [])); } catch (e) { errors.push(`style check failed: ${e.message}`); }
-  const script = scriptOf(spec, style).marked;
-  const wc = wordCount(script), [lo, hi] = style.meta.words || [90, 200];
-  if (wc < lo || wc > hi) errors.push(`narration is ${wc} words; this style wants ${lo}-${hi}`);
+  try { errors.push(...(style.mod.check?.(spec, ctx) || [])); } catch (e) { errors.push(`style check failed: ${e.message}`); }
+  const [lo, hi] = style.meta.words || [90, 200], pfs = ctx.platforms?.length ? ctx.platforms : [undefined];
+  let wc = 0;
+  for (const pf of pfs) {
+    const script = scriptOf(spec, style, pf).marked, n = wordCount(script), tag = pf && pfs.length > 1 ? ` (${pf})` : '';
+    if (!wc) wc = n;
+    if (n < lo || n > hi) errors.push(`narration${tag} is ${n} words; this style wants ${lo}-${hi}`);
+    if (HYPE.test(script)) errors.push(`narration${tag} uses banned hype words`);
+  }
   if (/[<>]/.test(spec.title)) errors.push('title cannot contain < or >');
-  if (HYPE.test(script)) errors.push('narration uses banned hype words');
   return { ok: errors.length === 0, errors, words: wc };
 }
 

@@ -12,7 +12,10 @@ import { analyze } from './analyze.js';
 import { writeSpec, reviewSheet } from './brain.js';
 import { check as checkSpec } from './spec.js';
 import { loadStyle, style } from './style.js';
-const check = spec => checkSpec(spec, style());
+import { outputsOf, view, withOutput, checkCtx, forOutputs, outputFor } from './outputs.js';
+import { pickVariant } from './variants.js';
+let jobCtx = {};   // today's variant + platforms, for the style's check(spec, ctx)
+const check = spec => checkSpec(spec, style(), jobCtx);
 import { stageVoice, stageBuild, stageRender, stageAudio } from './produce.js';
 import { qc } from './qc.js';
 import { publish, probeUplika, prepareUplika, postMeta } from './publish.js';
@@ -40,8 +43,18 @@ function nextSlot(cfg) {
   throw new Error('no free slot in the next 9 days');
 }
 
+// Pick today's variant (format, skin, hook, ending … as the style defines them) once; it is kept in job state.
+function pickFor(cfg, job) {
+  const def = style().variants;
+  if (!def) return null;
+  const v = pickVariant(def, ledger.all(), { seed: job.date, platforms: outputsOf(cfg, style()) || (cfg.publish.platforms?.length ? cfg.publish.platforms : ['youtube']) });
+  job.note(`variant: ${Object.entries(v).map(([a, x]) => `${a}=${typeof x === 'object' ? Object.entries(x).map(([p, y]) => `${p}:${y}`).join('/') : x}`).join(' ')}`);
+  return v;
+}
+
 async function step(cfg, job) {
   const s = job.s;
+  jobCtx = checkCtx(cfg, job, style());
   switch (job.stage) {
     case 'slot': {
       const t = nextSlot(cfg);
@@ -50,19 +63,28 @@ async function step(cfg, job) {
     case 'analysis': {
       const a = await analyze(cfg, job);
       job.note(`pillar ${a.pillar}: ${a.why}`);
-      return job.done('analysis', { analysis: a });
+      return job.done('analysis', { analysis: a, ...(s.variant ? {} : { variant: pickFor(cfg, job) }) });
     }
     case 'spec': {
       const { spec, brain } = await writeSpec(cfg, job);
       job.note(`spec by ${brain}: "${spec.title}" (${check(spec).words} words)`);
       return job.done('spec', { spec, brain });
     }
-    case 'voice': return job.done('voice', await stageVoice(cfg, job));
-    case 'build': return job.done('build', { build: await stageBuild(cfg, job, { useCustom: !s.noCustomScene }) });
-    case 'render': await stageRender(cfg, job); return job.done('render');
-    case 'audio': await stageAudio(cfg, job); return job.done('audio');
+    case 'voice': { const r = await forOutputs(cfg, job, style(), v => stageVoice(cfg, v)); return job.done('voice', r[0][1]); }
+    case 'build': {
+      const r = await forOutputs(cfg, job, style(), (v) => stageBuild(cfg, v, { useCustom: !s.noCustomScene }));
+      let outputs = s.outputs;
+      for (const [pf, b] of r) if (pf) outputs = withOutput(outputs, pf, { build: b });
+      return job.done('build', { build: r[0][1], ...(outputs ? { outputs } : {}) });
+    }
+    case 'render': await forOutputs(cfg, job, style(), v => stageRender(cfg, v)); return job.done('render');
+    case 'audio': await forOutputs(cfg, job, style(), v => stageAudio(cfg, v)); return job.done('audio');
     case 'qc': {
-      const r = await qc(cfg, job);
+      const rs = await forOutputs(cfg, job, style(), v => qc(cfg, v));
+      const multi = rs.length > 1 || rs[0][0];
+      const r = !multi ? rs[0][1] : { ...rs[0][1], ok: rs.every(([, x]) => x.ok),
+        errors: rs.flatMap(([pf, x]) => x.errors.map(e => `${pf}: ${e}`)), warnings: rs.flatMap(([pf, x]) => x.warnings.map(w => `${pf}: ${w}`)) };
+      if (multi) { let outputs = s.outputs; for (const [pf, x] of rs) outputs = withOutput(outputs, pf, { qc: x }); job.set({ outputs }); }
       job.set({ qc: r });
       if (r.warnings.length) job.note(`qc warnings: ${r.warnings.join('; ')}`);
       if (r.ok) return job.done('qc');
@@ -71,7 +93,8 @@ async function step(cfg, job) {
       throw new Error(`qc failed: ${r.errors.join('; ')}`);
     }
     case 'review': {
-      const r = cfg.review?.enabled ? await reviewSheet(cfg, job) : null;
+      const rr = cfg.review?.enabled ? await forOutputs(cfg, job, style(), v => reviewSheet(cfg, v)) : null;
+      const r = !rr ? null : rr.length === 1 ? rr[0][1] : { ok: rr.every(([, x]) => !x || x.ok), issues: rr.flatMap(([pf, x]) => (x?.issues || []).map(i => `${pf}: ${i}`)) };
       job.set({ review: r });
       if (r && !r.ok) {
         await tell(cfg, `👀 Review found issues in "${s.spec.title}":\n- ${(r.issues || []).join('\n- ')}${cfg.review.block_on_fail ? '\nHeld: not scheduled.' : `\nIt will still be scheduled for ${whenLocal(cfg, new Date(s.slot))}${cfg.approval?.enabled ? '; tap ⏭ on the video if you agree' : '; tap 🗑 Delete on the video message if you agree'}.`}`);
@@ -86,7 +109,7 @@ async function step(cfg, job) {
       const deadline = new Date(Math.min(new Date(s.slot) - (A.hours_before_slot ?? 2) * 36e5, endOfDay));
       if (!s.approval?.askedAt) {
         await prepareUplika(cfg, job);       // upload now, so later runs (fresh CI machines) need no video file
-        await ask(cfg, job, { deadline, onTimeout: A.on_timeout });
+        await ask(cfg, view(job, outputsOf(cfg, style())?.[0]), { deadline, onTimeout: A.on_timeout });
         job.set({ approval: { askedAt: new Date().toISOString(), deadline: deadline.toISOString() } });
         job.note(`asked for your OK on Telegram (deadline ${isoLocal(cfg, deadline)})`);
       }
@@ -105,11 +128,13 @@ async function step(cfg, job) {
         const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
       }
       const res = await publish(cfg, job);
-      const row = { date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
+      const row = { date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
       ledger.add(row);
       const meta = { ...postMeta(cfg, job), failed: res.failed };
-      if (res.via === 'uplika' && await announce(cfg, row, { video: job.f('final.mp4'), cover: job.f('cover.png'), file: job.f('contact.jpg'), meta })) return job.done('publish', { publish: res });
-      if (!res.manual) await tell(cfg, `✅ Scheduled "${s.spec.title}" for ${s.slotIso} via ${res.via} (brain: ${s.brain}).\nCancel before then if you don't like it.${s.qc?.warnings?.length ? `\nQC notes: ${s.qc.warnings.join('; ')}` : ''}`, { file: job.f('contact.jpg') });
+      const outs = outputsOf(cfg, style()), main = view(job, outs?.[0]), cov = view(job, outputFor(outs, 'instagram'));
+      const extra = (outs || []).slice(1).map(pf => ({ file: view(job, pf).f('final.mp4'), label: pf }));
+      if (res.via === 'uplika' && await announce(cfg, row, { video: main.f('final.mp4'), cover: cov.f('cover.png'), file: main.f('contact.jpg'), meta, extra })) return job.done('publish', { publish: res });
+      if (!res.manual) await tell(cfg, `✅ Scheduled "${s.spec.title}" for ${s.slotIso} via ${res.via} (brain: ${s.brain}).\nCancel before then if you don't like it.${s.qc?.warnings?.length ? `\nQC notes: ${s.qc.warnings.join('; ')}` : ''}`, { file: main.f('contact.jpg') });
       return job.done('publish', { publish: res });
     }
     case 'post': {
@@ -144,9 +169,10 @@ async function daily(cfg) {
   }
   carryClaude(cfg, 'in');
   // a fresh machine (GitHub Actions) has no work files: redo production from the voice, keeping the spec
-  const needs = { build: 'captions.json', render: job.s.build?.html || 'short.html', audio: 'silent.mp4', qc: 'final.mp4', review: 'final.mp4', approve: 'final.mp4', publish: 'final.mp4' };
+  const v0 = view(job, outputsOf(cfg, style())?.[0]);   // with per-platform outputs, the files are in work/<date>/<platform>/
+  const needs = { build: 'captions.json', render: v0.s.build?.html || 'short.html', audio: 'silent.mp4', qc: 'final.mp4', review: 'final.mp4', approve: 'final.mp4', publish: 'final.mp4' };
   const uploaded = job.s.uplikaMedia && ['approve', 'publish'].includes(job.stage) && (job.s.approval?.askedAt || job.stage === 'publish');
-  if (needs[job.stage] && !uploaded && !fs.existsSync(job.f(needs[job.stage]))) {
+  if (needs[job.stage] && !uploaded && !fs.existsSync(v0.f(needs[job.stage]))) {
     writeJSON(job.f('spec.json'), job.s.spec);
     job.back('voice', 'work files missing on this machine');
   }
@@ -187,12 +213,19 @@ const STAGES_BEFORE_PUBLISH = ['slot', 'analysis', 'spec', 'voice', 'build', 're
 
 async function produce(cfg, specFile, opts) {   // test path: spec → final.mp4, no publish
   const spec = readJSON(specFile);
+  const job = new Job(cfg, `test-${path.basename(specFile, '.json')}`);
+  let variant = job.s.variant;
+  if (!variant && style().variants) {            // test render: today's pick, or --variant=format:myth,skin:dots to force values
+    variant = pickFor(cfg, job);
+    for (const kv of String(opts.variant || '').split(',').filter(Boolean)) { const [a, v] = kv.split(':'); if (a && v) variant[a] = v; }
+  }
+  job.set({ variant: variant || null });
+  jobCtx = checkCtx(cfg, job, style());
   const c = check(spec);
   if (!c.ok) { console.error('spec problems:\n- ' + c.errors.join('\n- ')); process.exit(1); }
-  const job = new Job(cfg, `test-${path.basename(specFile, '.json')}`);
   if (opts.voice) cfg.voice.order = [opts.voice];
   if (job.stage === 'slot' || job.stage === 'done' || JSON.stringify(job.s.spec) !== JSON.stringify(spec)) {   // new or changed spec → start over
-    job.set({ slot: new Date(Date.now() + 864e5).toISOString(), slotIso: isoLocal(cfg, new Date(Date.now() + 864e5)), spec, analysis: { pillar: spec.pillar }, stage: 'voice', attempts: {} });
+    job.set({ slot: new Date(Date.now() + 864e5).toISOString(), slotIso: isoLocal(cfg, new Date(Date.now() + 864e5)), spec, analysis: { pillar: spec.pillar }, outputs: null, stage: 'voice', attempts: {} });
     writeJSON(job.f('spec.json'), spec);
     if (!fs.existsSync(job.f('posts.json'))) writeJSON(job.f('posts.json'), []);
   }
@@ -203,7 +236,7 @@ async function produce(cfg, specFile, opts) {   // test path: spec → final.mp4
     console.log(`  ${st} ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
   console.log(JSON.stringify(job.s.qc, null, 1));
-  console.log(`→ ${job.f('final.mp4')}\n→ ${job.f('contact.jpg')}`);
+  for (const pf of outputsOf(cfg, style()) || [null]) console.log(`→ ${view(job, pf).f('final.mp4')}\n→ ${view(job, pf).f('contact.jpg')}`);
 }
 
 const cfg = loadConfig();

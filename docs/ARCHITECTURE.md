@@ -56,6 +56,13 @@ parsed (`parseReset`); if it is within `max_wait_hours` the job sleeps, then cal
 `claude -p --resume <uuid>` with "continue from where you stopped". On GitHub Actions the session files
 are carried between runs in `state/claude-projects/`.
 
+## Variants and per-platform outputs
+
+`src/variants.js` picks one value per axis from the style's `variants.json` during the `analysis` stage (saved as `variant` in job state, copied to
+the ledger row). `src/outputs.js` gives each platform a *view* of the job: the same state, but files in `work/<date>/<platform>/` and that
+platform's `build` and `qc` (kept in `outputs.<platform>` in job state so a fresh CI machine knows them). The stage functions are unchanged; the
+state machine just runs voice, build, render, audio, QC and review once per output. See docs/STYLES.md.
+
 ## Ledger
 
 `state/ledger.json` holds every video the agent made (slot, title, category, accent, ids). It prevents
