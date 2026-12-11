@@ -274,10 +274,11 @@ async function produce(cfg, specFile, opts) {   // test path: spec → final.mp4
   for (const pf of outputsOf(cfg, style()) || [null]) console.log(`→ ${view(job, pf).f('final.mp4')}\n→ ${view(job, pf).f('contact.jpg')}`);
 }
 
-const cfg = loadConfig();
-await loadStyle(cfg);
 const [cmd, arg, ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.concat(arg || []).filter(x => x.startsWith('--')).map(x => x.slice(2).split('=')));
+// `produce spec.json --track=instagram` renders with that track's style, theme and platforms (the daily job does this on its own)
+const cfg = cmd === 'produce' && flags.track ? forTrack(loadConfig(), flags.track) : loadConfig();
+await loadStyle(cfg);
 switch (cmd) {
   case 'daily': await daily(cfg); break;
   case 'idle': process.exit(idle(cfg) ? 0 : 1);

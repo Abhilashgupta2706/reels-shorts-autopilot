@@ -106,7 +106,7 @@ Then:
 | `npm run comments` | playlists + comment answers |
 | `npm run status` | today's stage and log |
 | `npm run analyze` | which category is working best |
-| `npm run produce -- my-spec.json` | render a spec without publishing |
+| `npm run produce -- my-spec.json [--track=name]` | render a spec without publishing (with a track's style and platforms) |
 | `npm run probe-uplika` | check your Uplika API key and list connected accounts (YouTube, Instagram) |
 
 ## 🔑 Accounts and keys you need

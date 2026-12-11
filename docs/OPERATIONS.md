@@ -86,7 +86,7 @@ Run these from your private repo folder. `you/my-channel` is your private repo.
 | Redo today from scratch | Delete `state/jobs/<today>.json` in your private repo, then start a run |
 | Change posting times | Edit `schedule:` in `config.yaml` |
 | Skip when I don't answer | `approval.on_timeout: skip` |
-| Make a video without posting | `bash run.sh produce my-spec.json` on your computer |
+| Make a video without posting | `bash run.sh produce my-spec.json` on your computer (`--track=instagram` renders with that track's style; `--voice=test` is a fast placeholder voice) |
 
 ## Where the truth lives
 

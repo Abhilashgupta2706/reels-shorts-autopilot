@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { must, sh, p, findFile, readJSON, writeJSON } from './lib.js';
+import { alignWords } from './align.js';
 
 const dur = async f => Number((await must('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f])).trim());
 
@@ -24,11 +25,21 @@ export async function narrate(cfg, job, script) {
   throw new Error(`no voice worked → ${errors.join(' | ')}`);
 }
 
+// silences inside a sentence's wav, for word alignment (empty if ffmpeg can't tell: the estimate then falls back to length only)
+async function silences_of(file) {
+  const r = await sh('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'silencedetect=noise=-38dB:d=0.06', '-f', 'null', '-']);
+  const out = [], txt = r.stderr || '';
+  let st = null;
+  for (const m of txt.matchAll(/silence_(start|end): (-?[\d.]+)/g)) { if (m[1] === 'start') st = Math.max(0, +m[2]); else if (st !== null) { out.push({ start: st, end: +m[2] }); st = null; } }
+  if (st !== null) { const d = await dur(file); out.push({ start: st, end: d }); }   // silence runs to the end of the file
+  return out;
+}
+
 const sentences = s => s.match(/[^.?!]+[.?!]+["')\]]*|[^.?!]+$/g).map(x => x.trim()).filter(Boolean);
 
 // Shared by the sentence-by-sentence voices (piper, kokoro): one wav per sentence (identical sentences are spoken once and
-// reused, e.g. by the other platform's version of a video), then one speech.wav and words.json. Word times are spread over each
-// sentence by character length, which is good enough for word-by-word captions.
+// reused, e.g. by the other platform's version of a video), then one speech.wav and words.json. Word times inside each
+// sentence come from align.js (real pauses + character length), good enough for word-by-word captions.
 //   speak(todo: [{text, out}]) writes the missing wavs · gap(sentence) = seconds of silence after it · id = what makes a cached wav stale
 async function bySentence(job, script, { id, speak, gap }) {
   const list = sentences(script), cacheDir = path.join(path.dirname(job.dir), '.tts-cache');
@@ -44,10 +55,8 @@ async function bySentence(job, script, { id, speak, gap }) {
   for (const x of items) {
     if (fs.existsSync(x.cache)) fs.copyFileSync(x.cache, x.out);
     const d = await dur(x.out), g = gap(x.text);
-    const toks = x.text.split(/\s+/), lead = 0.08, usable = Math.max(0.2, d - lead - 0.12);
-    const weight = toks.map(w => w.replace(/[^\w]/g, '').length + 2), total = weight.reduce((a, b) => a + b, 0);
-    let c = t + lead;
-    toks.forEach((w, k) => { const len = usable * weight[k] / total; words.push({ word: w, start: +c.toFixed(3), end: +(c + len * 0.9).toFixed(3) }); c += len; });
+    const toks = x.text.split(/\s+/), times = alignWords(toks, d, await silences_of(x.out));
+    toks.forEach((w, k) => words.push({ word: w, start: +(t + times[k][0]).toFixed(3), end: +(t + times[k][1]).toFixed(3) }));
     parts.push([x.out, g]); t += d + g;
   }
   const rate = (await must('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', parts[0][0]])).trim();

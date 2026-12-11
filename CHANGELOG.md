@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Word timings (piper/kokoro): inside each sentence the words are now timed against the real audio, not just by length: the speech start and end come from the leading/trailing silence, and a word ending in , ; : is matched to the actual pause in the sentence (`src/align.js`, `ffmpeg silencedetect`), so word-by-word captions no longer drift across a pause. Still an estimate (the voices give no timestamps), typically within about 0.1 s
+- `node src/run.js produce <spec> --track=<name>` renders with that track's style, theme and platforms (the daily job already did)
 - Uplika: the idempotency key now includes a hash of the video and text, and a 422 `idempotency_key_reused` is retried once with a fresh key, so a re-made video for the same day and slot is scheduled instead of failing; Telegram sends retry twice on a dropped connection
 - QC: a render whose picture does not fill the frame (black bars baked in, e.g. a square video padded to 9:16) now fails; the size already had to match the track (`kind: short` 1080x1920, `kind: long` 1920x1080)
 - Kokoro voice (`voice.order: [kokoro, …]`, `voice.kokoro.voice/speed/sentence_gap`): free, local, Apache-2.0, far more natural than Piper; sentence gaps depend on the punctuation. Piper and Kokoro share one per-sentence method (cache, word timings). `deploy/setup.sh` and the Actions template install it
