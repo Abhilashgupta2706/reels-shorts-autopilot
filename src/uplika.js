@@ -65,7 +65,12 @@ export async function schedulePost(cfg, { platform = 'youtube', accountId, media
         } } }
     : { content: description, accountIds: [accountId], mediaIds: [mediaId], scheduledAt,
         options: { youtube: { title: title.slice(0, 100), tags, privacyStatus: cfg.publish.privacy || 'public' } } };
-  const res = await api(cfg, 'POST', '/posts', body, { 'Idempotency-Key': key });
+  let res;
+  try { res = await api(cfg, 'POST', '/posts', body, { 'Idempotency-Key': key }); }
+  catch (e) {   // the key was used before with a different body (a video made again): it is a new post, so send it under a fresh key, once
+    if (!/idempotency_key_reused/i.test(e.message)) throw e;
+    res = await api(cfg, 'POST', '/posts', body, { 'Idempotency-Key': `${key}-${Date.now().toString(36)}` });
+  }
   const failed = JSON.stringify(res).match(/"status"\s*:\s*"failed"[^}]*"error"\s*:\s*"([^"]+)/);
   if (failed) throw new Error(`uplika post failed: ${failed[1]}`);
   return res;

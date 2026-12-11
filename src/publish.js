@@ -5,6 +5,7 @@
 //   youtube_api : your own API project. Only when `audited: true` (unaudited uploads are locked private).
 //   notify      : sends you the file + metadata on Telegram to post yourself (fails if Telegram isn't set up).
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { whenLocal, videoOf } from './lib.js';
 import { uplikaKey, accountFor, uploadMedia, schedulePost, probe, PLATFORMS } from './uplika.js';
 import { fullDescription, instagramCaption, instagramHashtags } from './spec.js';
@@ -51,6 +52,11 @@ export async function prepareUplika(cfg, job) {
 const idOf = res => res.id || res.postId || res.post?.id || res.data?.id || null;
 
 // One Uplika post per platform. A platform that fails doesn't stop the others; it's reported in the result.
+// The Idempotency-Key: the same video and text always give the same key (a retry never posts twice), but a re-made video for the
+// same day and slot gets a new one (Uplika answers 422 idempotency_key_reused when a key comes back with a different body).
+// The `shorts-autopilot-` prefix is kept from the old repo name.
+const postKey = (job, platform, meta, mediaId) => `shorts-autopilot-${job.date}-${platform}-${meta.publishAt}-${crypto.createHash('sha1').update(JSON.stringify([mediaId, meta.title, meta.description, meta.instagram?.caption || ''])).digest('hex').slice(0, 8)}`;
+
 async function viaUplika(cfg, job, meta) {
   if (!uplikaKey(cfg)) throw new Error(`no ${cfg.publish.uplika.token_env || 'UPLIKA_TOKEN'}: Uplika API key not set up`);
   const want = platforms(cfg);
@@ -63,7 +69,7 @@ async function viaUplika(cfg, job, meta) {
       const accountId = await accountFor(cfg, platform);
       const res = await schedulePost(cfg, {
         platform, accountId, mediaId: (job.s.uplikaMedias?.[platform] || job.s.uplikaMedia).id, title: meta.title, description: meta.description, tags: meta.tags,
-        scheduledAt: meta.publishAtLocal, key: `shorts-autopilot-${job.date}-${platform}-${meta.publishAt}`,   // key prefix kept from the old repo name so already-scheduled posts stay idempotent
+        scheduledAt: meta.publishAtLocal, key: postKey(job, platform, meta, (job.s.uplikaMedias?.[platform] || job.s.uplikaMedia).id),
         instagram: { caption: meta.instagram.caption, firstComment: meta.instagram.firstComment, coverMediaId: job.s.uplikaCover?.id,
           thumbOffsetMs: Math.round(coverTime() * 1000) },
       });
