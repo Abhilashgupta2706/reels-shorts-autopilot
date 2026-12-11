@@ -20,6 +20,16 @@ export async function qc(cfg, job) {
   const peak = Number((vol.stderr.match(/max_volume:\s*(-?[\d.]+) dB/) || [])[1]);
   if (peak > -0.5) warnings.push(`peak ${peak} dB (close to clipping)`);
 
+  // black bars baked into the frame (letterbox / pillarbox): the picture must fill the whole frame
+  if (v && v.width === V.width && v.height === V.height) {
+    const cd = await sh('ffmpeg', ['-hide_banner', '-i', f, '-vf', 'fps=1,cropdetect=limit=20:round=2:reset=1', '-an', '-f', 'null', '-']);
+    const boxes = [...cd.stderr.matchAll(/crop=(\d+):(\d+):\d+:\d+/g)].map(m => [Number(m[1]), Number(m[2])]);
+    if (boxes.length) {
+      const med = i => boxes.map(b => b[i]).sort((x, y) => x - y)[Math.floor(boxes.length / 2)];
+      if (med(0) < V.width * 0.96 || med(1) < V.height * 0.96) errors.push(`picture only fills ${med(0)}x${med(1)} of the ${V.width}x${V.height} frame (black bars)`);
+    }
+  }
+
   // long black or frozen stretches = something didn't draw
   const bd = await sh('ffmpeg', ['-hide_banner', '-i', f, '-vf', 'blackdetect=d=0.7:pix_th=0.06', '-an', '-f', 'null', '-']);
   const blacks = [...bd.stderr.matchAll(/black_start:([\d.]+)/g)].map(m => Number(m[1])).filter(t => t > 0.3);
