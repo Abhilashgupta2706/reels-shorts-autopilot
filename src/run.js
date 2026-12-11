@@ -10,12 +10,12 @@ import path from 'node:path';
 import { loadConfig, Job, ledger, today, local, atLocal, isoLocal, whenLocal, sleep, Wait, p, h, readJSON, writeJSON } from './lib.js';
 import { analyze } from './analyze.js';
 import { writeSpec, reviewSheet } from './brain.js';
-import { check as checkSpec, fullDescription } from './spec.js';
+import { check as checkSpec } from './spec.js';
 import { loadStyle, style } from './style.js';
 const check = spec => checkSpec(spec, style());
 import { stageVoice, stageBuild, stageRender, stageAudio } from './produce.js';
 import { qc } from './qc.js';
-import { publish, probeUplika, prepareUplika } from './publish.js';
+import { publish, probeUplika, prepareUplika, postMeta } from './publish.js';
 import { uplikaKey } from './uplika.js';
 import { ask, decision, say, telegramReady } from './approve.js';
 import { manage, announce } from './manage.js';
@@ -105,9 +105,9 @@ async function step(cfg, job) {
         const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
       }
       const res = await publish(cfg, job);
-      const row = { date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, via: res.via, postId: res.postId || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
+      const row = { date: job.date, slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
       ledger.add(row);
-      const meta = { title: s.spec.title, description: fullDescription(s.spec, { related: s.analysis?.related }), tags: s.spec.tags, privacy: cfg.publish.privacy || 'public' };
+      const meta = { ...postMeta(cfg, job), failed: res.failed };
       if (res.via === 'uplika' && await announce(cfg, row, { video: job.f('final.mp4'), cover: job.f('cover.png'), file: job.f('contact.jpg'), meta })) return job.done('publish', { publish: res });
       if (!res.manual) await tell(cfg, `✅ Scheduled "${s.spec.title}" for ${s.slotIso} via ${res.via} (brain: ${s.brain}).\nCancel before then if you don't like it.${s.qc?.warnings?.length ? `\nQC notes: ${s.qc.warnings.join('; ')}` : ''}`, { file: job.f('contact.jpg') });
       return job.done('publish', { publish: res });
