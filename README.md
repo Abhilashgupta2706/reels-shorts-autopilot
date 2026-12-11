@@ -141,6 +141,21 @@ How the pieces connect:
 Check the free limits of each service yourself, because they change. For example, Uplika's YouTube posting has a daily
 post cap per workspace.
 
+### Posting to Instagram too (Reels)
+
+1. Make the Instagram account **Professional** (Creator or Business): Instagram app → Settings → Account type.
+2. In Uplika → **Connections**, connect it. Connecting through the Facebook Page it's linked to is best: only that
+   kind of connection can delete a Reel that's already live.
+3. Run `npm run probe-uplika` (with `UPLIKA_TOKEN` set). An `Instagram` line should appear.
+4. In `config.yaml`, set `publish.platforms: [youtube, instagram]` (both) or `[instagram]` (Reels only). With more
+   than one Instagram connection, put its id in `publish.uplika.accounts.instagram`.
+5. Optional: in `publish.instagram`, turn off the cover image (`cover`), put hashtags in the caption instead of the
+   first comment (`hashtags_in_first_comment: false`), or keep Reels off the profile grid (`share_to_feed: false`).
+
+The same video goes to every platform at the same time. Instagram's caption comes from `spec.instagram.caption` if
+your style's prompt asks the AI for one (see [docs/STYLES.md](docs/STYLES.md)); otherwise it's built from the title,
+description and full list. If Instagram fails, the other platforms still post and Telegram says what went wrong.
+
 ## 📅 Day to day
 
 Each morning the video arrives on Telegram with **✅ Schedule / ⏭ Skip**. Tap one; that's the whole job. Prefer no

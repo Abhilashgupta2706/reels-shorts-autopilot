@@ -33,6 +33,11 @@ Plain text with placeholders filled in for every video:
 The answer must be one JSON object (the **spec**). The engine always checks `title`, `pillar`, `description`,
 `tags` (+ optional `pattern`, `hashtags`, `full_list`); everything else is yours, checked by `schema.json` and `check()`.
 
+For Instagram (`publish.platforms` includes `instagram`), the spec may also carry
+`"instagram": { "caption": "…", "hashtags": ["#…"] }`. Ask for it in `prompt.md` and allow it in `schema.json` if
+you want captions written for Instagram (hook line first, no "subscribe", no links, ≤ 2,200 characters). Without
+it, the caption is built from `title` + `description` + `full_list`, and the hashtags from `hashtags` + `tags`.
+
 ## `style.js`
 
 ```js

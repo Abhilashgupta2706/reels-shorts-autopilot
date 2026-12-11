@@ -34,7 +34,7 @@ land in your shell history. Replace `you/my-channel` with your private repo.
 | `GEMINI_API_KEY` | free backup brain | aistudio.google.com/apikey → Create API key |
 | `TELEGRAM_BOT_TOKEN` | alerts, and the finished video when nothing can post it | Telegram → @BotFather → `/newbot` |
 | `TELEGRAM_CHAT_ID` | where the bot sends messages | see below |
-| `UPLIKA_TOKEN` | scheduling through Uplika, with one-tap approval and 🗑 Delete / ⏩ Delay on Telegram | Uplika → Dashboard → API Keys |
+| `UPLIKA_TOKEN` | scheduling through Uplika (YouTube Shorts and/or Instagram Reels, see `publish.platforms`), with one-tap approval and 🗑 Delete / ⏩ Delay on Telegram | Uplika → Dashboard → API Keys. Connect each platform in Uplika → Connections first (Instagram must be a Professional account) |
 | `YOUTUBE_API_KEY` | reading channel stats | Google Cloud → YouTube Data API v3 → API key |
 | `YOUTUBE_OAUTH_CLIENT` + `YOUTUBE_OAUTH_TOKEN` | playlists and comment replies | OAuth "Desktop app" client JSON; token from `npm run youtube-auth` |
 
