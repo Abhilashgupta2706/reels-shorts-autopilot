@@ -1,41 +1,73 @@
-// Scheduling the finished Short. Tried in config order:
-//   uplika      : Uplika's REST API with an API key (UPLIKA_TOKEN). Any scheduler with an API can be added the same way.
+// Scheduling the finished video. publish.platforms says where: [youtube], [instagram] or [youtube, instagram].
+// Tried in config order:
+//   uplika      : Uplika's REST API with an API key (UPLIKA_TOKEN): one post per platform. Any scheduler with an API
+//                 can be added the same way.
 //   youtube_api : your own API project. Only when `audited: true` (unaudited uploads are locked private).
 //   notify      : sends you the file + metadata on Telegram to post yourself (fails if Telegram isn't set up).
 import fs from 'node:fs';
 import { whenLocal } from './lib.js';
-import { uplikaKey, youtubeAccount, uploadMedia, schedulePost, probe } from './uplika.js';
-import { fullDescription } from './spec.js';
+import { uplikaKey, accountFor, uploadMedia, schedulePost, probe, PLATFORMS } from './uplika.js';
+import { fullDescription, instagramCaption, instagramHashtags } from './spec.js';
 import { uploadVideo } from './youtube.js';
 import { tell } from './notify.js';
+import { style } from './style.js';
+
+const coverTime = () => { try { return style().meta?.cover_time ?? 1.6; } catch { return 1.6; } };
 
 // ---------- Uplika (REST API, see uplika.js) ----------
 export async function probeUplika(cfg) { await probe(cfg); }
 
-// Upload final.mp4 once and remember the media id, so a later run (a fresh CI machine) needs no video file.
+export const platforms = cfg => {
+  const p = (cfg.publish.platforms?.length ? cfg.publish.platforms : ['youtube']).map(x => String(x).toLowerCase());
+  for (const x of p) if (!PLATFORMS[x]) throw new Error(`publish.platforms: unknown platform "${x}" (use youtube and/or instagram)`);
+  return p;
+};
+const fresh = m => m && (!m.expiresAt || new Date(m.expiresAt) - Date.now() > 2 * 36e5);
+
+// Upload final.mp4 (and, for Instagram, the cover image) once and remember the media ids, so a later run
+// (a fresh CI machine) needs no files.
 export async function prepareUplika(cfg, job) {
-  const m = job.s.uplikaMedia;
-  if (m && (!m.expiresAt || new Date(m.expiresAt) - Date.now() > 2 * 36e5)) return m;
-  const media = await uploadMedia(cfg, job.f('final.mp4'), { durationMs: Math.round((job.s.qc?.duration || 0) * 1000) || undefined });
-  job.set({ uplikaMedia: media });
-  return media;
+  if (!fresh(job.s.uplikaMedia)) {
+    job.set({ uplikaMedia: await uploadMedia(cfg, job.f('final.mp4'), { durationMs: Math.round((job.s.qc?.duration || 0) * 1000) || undefined }) });
+  }
+  const wantCover = platforms(cfg).includes('instagram') && cfg.publish.instagram?.cover !== false;
+  if (wantCover && !fresh(job.s.uplikaCover) && fs.existsSync(job.f('cover.png'))) {
+    try { job.set({ uplikaCover: await uploadMedia(cfg, job.f('cover.png'), { contentType: 'image/png', fileName: 'cover.png' }) }); }
+    catch (e) { job.note(`instagram cover upload failed (the Reel uses the cover frame instead): ${e.message.slice(0, 200)}`); }
+  }
+  return job.s.uplikaMedia;
 }
 
+const idOf = res => res.id || res.postId || res.post?.id || res.data?.id || null;
+
+// One Uplika post per platform. A platform that fails doesn't stop the others; it's reported in the result.
 async function viaUplika(cfg, job, meta) {
-  if (job.s.uplikaPost) return { via: 'uplika', postId: job.s.uplikaPost, note: 'already scheduled earlier' };
   if (!uplikaKey(cfg)) throw new Error(`no ${cfg.publish.uplika.token_env || 'UPLIKA_TOKEN'}: Uplika API key not set up`);
-  const accountId = await youtubeAccount(cfg);
-  const media = await prepareUplika(cfg, job);
-  const res = await schedulePost(cfg, {
-    accountId, mediaId: media.id, title: meta.title, description: meta.description, tags: meta.tags, scheduledAt: meta.publishAtLocal,
-    key: `shorts-autopilot-${job.date}-${meta.publishAt}`,
-  });
-  const postId = res.id || res.postId || res.post?.id || res.data?.id || null;
-  job.set({ uplikaPost: postId || 'scheduled' });
-  return { via: 'uplika', postId, raw: JSON.stringify(res).slice(0, 500) };
+  const want = platforms(cfg);
+  const posts = { ...(job.s.uplikaPosts || {}), ...(job.s.uplikaPost && !job.s.uplikaPosts ? { youtube: job.s.uplikaPost } : {}) };
+  const failed = {}, already = want.every(p => posts[p]);
+  if (!already) await prepareUplika(cfg, job);
+  for (const platform of want) {
+    if (posts[platform]) continue;
+    try {
+      const accountId = await accountFor(cfg, platform);
+      const res = await schedulePost(cfg, {
+        platform, accountId, mediaId: job.s.uplikaMedia.id, title: meta.title, description: meta.description, tags: meta.tags,
+        scheduledAt: meta.publishAtLocal, key: `shorts-autopilot-${job.date}-${platform}-${meta.publishAt}`,
+        instagram: { caption: meta.instagram.caption, firstComment: meta.instagram.firstComment, coverMediaId: job.s.uplikaCover?.id,
+          thumbOffsetMs: Math.round(coverTime() * 1000) },
+      });
+      posts[platform] = idOf(res) || 'scheduled';
+      job.set({ uplikaPosts: posts, ...(platform === 'youtube' ? { uplikaPost: posts.youtube } : {}) });
+    } catch (e) { failed[platform] = e.message.slice(0, 300); job.note(`publish uplika ${platform} failed: ${failed[platform]}`); }
+  }
+  const done = want.filter(p => posts[p]);
+  if (!done.length) throw new Error(Object.entries(failed).map(([p, m]) => `${p}: ${m}`).join(' | ') || 'nothing scheduled');
+  return { via: 'uplika', postId: posts.youtube || posts[done[0]], posts, failed, ...(already ? { note: 'already scheduled earlier' } : {}) };
 }
 
 async function viaYouTube(cfg, job, meta) {
+  if (!platforms(cfg).includes('youtube')) throw new Error('youtube_api skipped: YouTube is not in publish.platforms');
   if (!cfg.publish.youtube_api.audited) throw new Error('youtube_api skipped: project not audited (uploads would be locked private)');
   const r = await uploadVideo(cfg, { file: job.f('final.mp4'), title: meta.title, description: meta.description, tags: meta.tags, publishAt: meta.publishAt });
   return { via: 'youtube_api', ...r };
@@ -54,12 +86,17 @@ async function viaNotify(cfg, job, meta) {
 
 const ADAPTERS = { uplika: viaUplika, youtube_api: viaYouTube, notify: viaNotify };
 
-export async function publish(cfg, job) {
+export function postMeta(cfg, job) {
   const spec = job.s.spec;
-  const meta = {
+  return {
     title: spec.title, tags: spec.tags, publishAt: new Date(job.s.slot).toISOString(), publishAtLocal: job.s.slotIso,
-    description: fullDescription(spec, { related: job.s.analysis?.related }),
+    description: fullDescription(spec, { related: job.s.analysis?.related }), privacy: cfg.publish.privacy || 'public', platforms: platforms(cfg),
+    instagram: { caption: instagramCaption(spec), firstComment: cfg.publish.instagram?.hashtags_in_first_comment === false ? '' : instagramHashtags(spec) },
   };
+}
+
+export async function publish(cfg, job) {
+  const meta = postMeta(cfg, job);
   for (const name of cfg.publish.order) {
     try { return await ADAPTERS[name](cfg, job, meta); }
     catch (e) { job.note(`publish ${name} failed: ${e.message.slice(0, 300)}`); }
