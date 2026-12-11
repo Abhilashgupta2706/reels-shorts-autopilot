@@ -2,7 +2,7 @@
 
 # 🎬 shorts-autopilot
 
-**A self-hosted AI agent that writes, animates, reviews and schedules one YouTube Short every day.**
+**A self-hosted AI agent that writes, animates, reviews and schedules one short vertical video every day, as a YouTube Short, an Instagram Reel, or both.**
 You bring the look (a style pack); it does the rest, with a free fallback for every step.
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=for-the-badge)](LICENSE)
@@ -49,7 +49,7 @@ flowchart LR
   E --> F[QC<br/>checks + contact sheet]
   F --> G[review<br/>vision model]
   G --> X[approve<br/>✅ / ⏭ on Telegram]
-  X --> H[publish<br/>Uplika / API / you]
+  X --> H[publish<br/>YouTube + Instagram<br/>via Uplika / API / you]
   H --> I[comments<br/>every 3 h]
 ```
 
@@ -95,7 +95,7 @@ bash deploy/setup.sh   # ffmpeg, Chromium, Piper voice, Claude Code, systemd tim
 
 Then:
 
-1. `cp config.example.yaml config.yaml` and set your channel, posting times and brain order.
+1. `cp config.example.yaml config.yaml` and set your channel, posting times, platforms and brain order.
 2. `cp themes/default.json themes/mine.json`, make it yours ([themes/README.md](themes/README.md)), and set `theme:` in the config.
 3. `cp .env.example .env` and add the keys you have. Every key is optional; a missing one only switches off that feature.
 4. Run `npm run youtube-auth` once if you want playlists and comment replies.
@@ -107,7 +107,7 @@ Then:
 | `npm run status` | today's stage and log |
 | `npm run analyze` | which category is working best |
 | `npm run produce -- my-spec.json` | render a spec without publishing |
-| `npm run probe-uplika` | check your Uplika API key and list connected accounts |
+| `npm run probe-uplika` | check your Uplika API key and list connected accounts (YouTube, Instagram) |
 
 ## 🔑 Accounts and keys you need
 
@@ -121,7 +121,7 @@ needed to render a video; each other row switches on one feature.
 | Claude (Claude Code) | recommended | Claude plan, or pay per use with an API key | writes each day's script and reviews the video | `claude setup-token`, or console.anthropic.com | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` |
 | Google AI Studio (Gemini) | recommended | free tier | backup brain when Claude is out of usage | aistudio.google.com/apikey | `GEMINI_API_KEY` |
 | Telegram bot | recommended | free | alerts, one-tap ✅ Schedule / ⏭ Skip approval, 🗑 Delete / ⏩ Delay after scheduling, and the video sent to you when nothing can post it | Telegram → @BotFather → `/newbot`, then message your bot once | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
-| Uplika | for automatic posting | free plan + paid plans | uploads and schedules the Short on YouTube | uplika.com → connect YouTube → Dashboard → API Keys (scopes `accounts:read`, `posts:write`) | `UPLIKA_TOKEN` |
+| Uplika | for automatic posting | free plan + paid plans | uploads and schedules the video as a YouTube Short and/or an Instagram Reel | uplika.com → Connections: connect YouTube and/or Instagram (a Professional account) → Dashboard → API Keys (scopes `accounts:read`, `posts:write`) | `UPLIKA_TOKEN` |
 | YouTube Data API (Google Cloud) | optional | free quota | channel stats to pick the best category; playlists and comment replies | console.cloud.google.com → enable YouTube Data API v3 → API key + OAuth "Desktop app" client | `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_CLIENT`, `YOUTUBE_OAUTH_TOKEN` |
 | Ollama | optional | free, local | a local model as another backup brain (VM only) | ollama.com | none |
 | Oracle Cloud Always Free | optional | free (card to verify) | an always-on VM instead of GitHub Actions | cloud.oracle.com | none |
@@ -133,7 +133,9 @@ How the pieces connect:
 - **Video:** made on GitHub Actions or your VM.
 - **Approval:** you tap ✅ or ⏭ on Telegram (`approval.enabled: true`), or it schedules by itself (`false`).
 - **Changing your mind:** 🗑 Delete or ⏩ +1 / +2 days on the `✅ Scheduled` message, or reply `delete` / `delay N`.
-- **Posting:** Uplika schedules the video on YouTube. If Uplika isn't set up, the video is sent to you on Telegram to
+- **Where:** `publish.platforms` in `config.yaml`: `[youtube]`, `[instagram]` or `[youtube, instagram]`. Instagram gets
+  its own caption, the cover image and hashtags in the first comment.
+- **Posting:** Uplika schedules the video on each platform. If Uplika isn't set up, the video is sent to you on Telegram to
   post yourself.
 
 Check the free limits of each service yourself, because they change. For example, Uplika's YouTube posting has a daily
@@ -148,7 +150,7 @@ you want to.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) covers a normal day, every message the bot can send and what to do
   about it, how to give it your idea, and how to pause, skip or redo.
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) goes symptom → cause → fix, for Telegram, scheduling,
-  brains, rendering, GitHub Actions and WSL.
+  Instagram, brains, rendering, GitHub Actions and WSL.
 
 ## 🔒 Keep your channel private, the engine public
 
@@ -169,7 +171,7 @@ To run it on GitHub Actions from that private repo, see [deploy/github-actions](
 
 | Method | Use when |
 |---|---|
-| Uplika (REST API) | You have an Uplika API key. With Telegram set up, you approve each video first with one tap |
+| Uplika (REST API) | You have an Uplika API key. Posts to YouTube and/or Instagram (`publish.platforms`). With Telegram set up, you can approve each video first, or let it schedule and keep 🗑 / ⏩ |
 | YouTube Data API | **Only if your Google Cloud project passed YouTube's API audit.** Uploads from unaudited projects are locked to private |
 | `notify` (Telegram) | Works once Telegram is set up: the video, title, description and tags arrive as separate messages to post yourself |
 
@@ -177,7 +179,7 @@ To run it on GitHub Actions from that private repo, see [deploy/github-actions](
 
 Posting every day is easy with this tool. That doesn't make every video worth posting.
 
-- **Keep the review window.** YouTube's rules on inauthentic, repetitive and mass-produced content apply to your channel.
+- **Keep the review window.** YouTube's and Instagram's rules on inauthentic, repetitive and mass-produced content apply to your accounts.
 - **Check facts.** Specs are validated for structure, not truth.
 - **Voices:** Piper voices have different licences; read the voice's `MODEL_CARD` before monetising.
 - **Claude plans:** running a consumer plan unattended may not fit Anthropic's terms; use an API key beyond personal use.
@@ -198,7 +200,8 @@ deploy/      server setup, systemd timers, GitHub Actions template
 
 ## 🛣️ Roadmap
 
-- [ ] Verify the Uplika and YouTube upload paths on live accounts
+- [x] Uplika → YouTube Shorts on a live account
+- [ ] Uplika → Instagram Reels on a live account (cover image, first comment)
 - [ ] Instant ✅ / ⏭ on GitHub Actions through a Telegram webhook (today an answer waits for the next hourly run)
 - [ ] CI runs `npm run test:unit` on every pull request
 - [ ] `npm run doctor` setup check ([#1](../../issues/1))
