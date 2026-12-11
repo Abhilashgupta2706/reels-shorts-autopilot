@@ -5,7 +5,7 @@
 //   youtube_api : your own API project. Only when `audited: true` (unaudited uploads are locked private).
 //   notify      : sends you the file + metadata on Telegram to post yourself (fails if Telegram isn't set up).
 import fs from 'node:fs';
-import { whenLocal } from './lib.js';
+import { whenLocal, videoOf } from './lib.js';
 import { uplikaKey, accountFor, uploadMedia, schedulePost, probe, PLATFORMS } from './uplika.js';
 import { fullDescription, instagramCaption, instagramHashtags } from './spec.js';
 import { uploadVideo } from './youtube.js';
@@ -101,7 +101,7 @@ export function postMeta(cfg, job) {
   const spec = job.s.spec;
   return {
     title: spec.title, tags: spec.tags, publishAt: new Date(job.s.slot).toISOString(), publishAtLocal: job.s.slotIso,
-    description: fullDescription(spec, { related: job.s.analysis?.related }), privacy: cfg.publish.privacy || 'public', platforms: platforms(cfg),
+    description: fullDescription(spec, { related: job.s.analysis?.related, shorts: videoOf(cfg).shorts_tag }), privacy: cfg.publish.privacy || 'public', platforms: platforms(cfg),
     instagram: { caption: instagramCaption(spec), firstComment: cfg.publish.instagram?.hashtags_in_first_comment === false ? '' : instagramHashtags(spec) },
   };
 }

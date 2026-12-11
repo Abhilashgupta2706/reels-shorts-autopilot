@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { h, readJSON, writeJSON, ledger, isoLocal, whenLocal } from './lib.js';
+import { h, readJSON, writeJSON, ledger, isoLocal, whenLocal, videoOf } from './lib.js';
 import { tg, call } from './approve.js';
 import { reschedule, deletePost, uplikaKey } from './uplika.js';
 
@@ -68,7 +68,7 @@ export async function announce(cfg, row, { video, file, cover, meta, extra = [] 
     if (!x.file || !fs.existsSync(x.file) || fs.statSync(x.file).size >= 49e6) continue;
     const form = new FormData();
     form.append('chat_id', chat); form.append('caption', `📱 ${NAMES[x.label] || x.label} version of "${row.title}"`);
-    form.append('supports_streaming', 'true'); form.append('width', '1080'); form.append('height', '1920');
+    form.append('supports_streaming', 'true'); form.append('width', String(videoOf(cfg).width)); form.append('height', String(videoOf(cfg).height));
     form.append('video', new Blob([fs.readFileSync(x.file)], { type: 'video/mp4' }), path.basename(x.file));
     await call(token, 'sendVideo', null, form).catch(e => console.warn('announce extra video:', e.message));
   }
@@ -82,7 +82,7 @@ export async function announce(cfg, row, { video, file, cover, meta, extra = [] 
     if (fits(video)) {
       const form = new FormData();
       form.append('chat_id', chat); form.append('caption', text); form.append('reply_markup', JSON.stringify(reply_markup));
-      form.append('supports_streaming', 'true'); form.append('width', '1080'); form.append('height', '1920');
+      form.append('supports_streaming', 'true'); form.append('width', String(videoOf(cfg).width)); form.append('height', String(videoOf(cfg).height));
       form.append('video', new Blob([fs.readFileSync(video)], { type: 'video/mp4' }), path.basename(video));
       if (thumb) form.append('thumbnail', new Blob([fs.readFileSync(thumb)], { type: 'image/jpeg' }), 'thumb.jpg');
       try { await call(token, 'sendVideo', null, form); return true; }

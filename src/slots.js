@@ -1,0 +1,18 @@
+// The next free posting slot for a (track's) schedule.
+import { local, atLocal, rowsOf } from './lib.js';
+
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export function nextSlot(cfg) {
+  const lead = Date.now() + (cfg.run.lead_hours ?? 3) * 36e5;
+  const used = new Set(rowsOf(cfg).filter(r => !r.deleted).map(r => new Date(r.slot).getTime()));
+  const l = local(cfg);
+  for (let k = 0; k < 9; k++) {
+    const day = new Date(Date.UTC(l.y, l.mo - 1, l.d + k));
+    const times = [].concat(cfg.schedule[DAYS[day.getUTCDay()]] || []).map(String).sort();   // "18:00" or ["12:30", "20:00"]
+    for (const hhmm of times) {
+      const t = atLocal(cfg, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hhmm);
+      if (t.getTime() >= lead && !used.has(t.getTime())) return t;
+    }
+  }
+  throw new Error('no free slot in the next 9 days');
+}

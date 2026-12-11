@@ -1,6 +1,6 @@
 // Morning analysis: which category (pillar) is working best right now, what not to repeat,
 // and which video to link as "related".
-import { ledger, writeJSON } from './lib.js';
+import { ledger, rowsOf, writeJSON } from './lib.js';
 import { recentUploads } from './youtube.js';
 
 export function pillarOf(cfg, title) {
@@ -16,9 +16,9 @@ export function pillarOf(cfg, title) {
 }
 
 export async function analyze(cfg, job) {
-  const led = ledger.all();
+  const allLed = ledger.all(), led = rowsOf(cfg, allLed);   // rotation follows this track's own history; titles are avoided across all tracks
   let vids = [], note = '';
-  try { vids = await recentUploads(cfg, cfg.analysis.recent_videos || 30); }
+  try { if (!(cfg.publish.platforms || ['youtube']).includes('youtube')) throw new Error('this track does not post to YouTube'); vids = await recentUploads(cfg, cfg.analysis.recent_videos || 30); }
   catch (e) { note = `channel stats unavailable (${e.message.slice(0, 120)})`; }
 
   const now = Date.now();
@@ -48,7 +48,7 @@ export async function analyze(cfg, job) {
     why = `not enough data per category yet, so rotating to the one used least recently${note ? `; ${note}` : ''}`;
   }
 
-  const avoidTitles = [...new Set([...vids.map(v => v.title), ...led.map(r => r.title)])];
+  const avoidTitles = [...new Set([...vids.map(v => v.title), ...allLed.map(r => r.title)])];
   const avoidPatterns = led.slice(-3).map(r => r.pattern).filter(Boolean);
   const same = scored.filter(v => v.pillar === pillar).sort((a, b) => b.vpd - a.vpd)[0];
   const related = same || scored[0] ? { title: (same || scored[0]).title, url: (same || scored[0]).url } : null;
@@ -56,7 +56,7 @@ export async function analyze(cfg, job) {
   // posts.json: what exists already (kept with the job for reference)
   writeJSON(job.f('posts.json'), [
     ...vids.map(v => ({ when: v.published, kind: 'short', title: v.title, status: 'published', id: v.id })),
-    ...led.filter(r => !vids.some(v => v.title === r.title)).map(r => ({ when: r.slot, kind: 'short', title: r.title, status: 'scheduled', id: r.postId || r.date })),
+    ...allLed.filter(r => !vids.some(v => v.title === r.title)).map(r => ({ when: r.slot, kind: 'short', title: r.title, status: 'scheduled', id: r.postId || r.date })),
   ]);
   return { pillar, why, ranking, avoidTitles, avoidPatterns, related, videos: vids.length };
 }

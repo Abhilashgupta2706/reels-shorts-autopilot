@@ -71,11 +71,12 @@ export function check(spec, style, ctx = {}) {
 }
 
 export function fullDescription(spec, extra = {}) {
-  const tags = (spec.hashtags?.length ? spec.hashtags : ['#shorts']).join(' ');
+  const shorts = extra.shorts !== false;     // long videos don't get #shorts
+  const tags = (spec.hashtags?.length ? spec.hashtags : shorts ? ['#shorts'] : []).join(' ');
   let d = spec.description.trim();
   if (spec.full_list) d += `\n\n${spec.full_list.trim()}`;
   if (extra.related) d += `\n\nRelated: ${extra.related.title} → ${extra.related.url}`;
-  return `${d}\n\n${tags.includes('#shorts') ? tags : tags + ' #shorts'}`;
+  return `${d}\n\n${!shorts || tags.includes('#shorts') ? tags : tags + ' #shorts'}`.trimEnd();
 }
 
 // Instagram Reel text. A style may give spec.instagram = { caption, hashtags }; otherwise it's built from the spec.

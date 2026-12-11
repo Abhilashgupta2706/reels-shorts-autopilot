@@ -56,6 +56,12 @@ parsed (`parseReset`); if it is within `max_wait_hours` the job sleeps, then cal
 `claude -p --resume <uuid>` with "continue from where you stopped". On GitHub Actions the session files
 are carried between runs in `state/claude-projects/`.
 
+## Tracks
+
+With `tracks:` in the config, `daily` loops over the tracks; each track gets a config view (`forTrack`: its schedule, platforms, style, channel
+wording and video size) and runs its jobs named `<date>-<track>-<n>` through the same state machine. Because the job key is the job's `date`,
+the ledger, Telegram buttons and idempotency keys are per post without further changes. See docs/TRACKS.md.
+
 ## Variants and per-platform outputs
 
 `src/variants.js` picks one value per axis from the style's `variants.json` during the `analysis` stage (saved as `variant` in job state, copied to

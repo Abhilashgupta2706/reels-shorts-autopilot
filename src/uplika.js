@@ -3,7 +3,7 @@
 // One post per platform (YouTube Short, Instagram Reel), all from the same uploaded video.
 // Scheduled posts can be moved (PATCH scheduledAt) or deleted (DELETE) until they go out.
 import fs from 'node:fs';
-import { env } from './lib.js';
+import { env, videoOf } from './lib.js';
 
 const base = cfg => (cfg.publish.uplika.api || 'https://api.uplika.com/v1').replace(/\/$/, '');
 export const uplikaKey = cfg => env(cfg.publish?.uplika?.token_env || 'UPLIKA_TOKEN');
@@ -42,7 +42,7 @@ export const youtubeAccount = cfg => accountFor(cfg, 'youtube');
 // Upload a file (final.mp4, or cover.png for the Reel cover); returns the media id (posts only accept confirmed media).
 export async function uploadMedia(cfg, file, { durationMs, contentType = 'video/mp4', fileName = 'short.mp4' } = {}) {
   const bytes = fs.statSync(file).size;
-  const pre = await api(cfg, 'POST', '/media/presign', { fileName, contentType, bytes, width: 1080, height: 1920, ...(durationMs ? { durationMs } : {}) });
+  const pre = await api(cfg, 'POST', '/media/presign', { fileName, contentType, bytes, width: videoOf(cfg).width, height: videoOf(cfg).height, ...(durationMs ? { durationMs } : {}) });
   if (!pre.id || !pre.uploadUrl) throw new Error(`uplika presign: no id/uploadUrl in ${JSON.stringify(pre).slice(0, 200)}`);
   const up = await fetch(pre.uploadUrl, { method: 'PUT', headers: { 'content-type': pre.contentType || contentType }, body: fs.readFileSync(file) });
   if (!up.ok) throw new Error(`uplika upload → ${up.status}`);

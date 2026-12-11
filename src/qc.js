@@ -1,15 +1,15 @@
 // Automatic checks on the finished file + a 12-frame contact sheet for the review step and for you.
-import { sh, must } from './lib.js';
+import { sh, must, videoOf } from './lib.js';
 
 export async function qc(cfg, job) {
-  const f = job.f('final.mp4'), errors = [], warnings = [];
+  const f = job.f('final.mp4'), errors = [], warnings = [], V = videoOf(cfg);
   const probe = JSON.parse(await must('ffprobe', ['-v', 'error', '-show_entries', 'format=duration,size:stream=codec_type,width,height', '-of', 'json', f]));
   const v = probe.streams.find(s => s.codec_type === 'video'), a = probe.streams.find(s => s.codec_type === 'audio');
   const D = Number(probe.format.duration);
-  if (!v || v.width !== 1080 || v.height !== 1920) errors.push(`video is ${v?.width}x${v?.height}, expected 1080x1920`);
+  if (!v || v.width !== V.width || v.height !== V.height) errors.push(`video is ${v?.width}x${v?.height}, expected ${V.width}x${V.height}`);
   if (!a) errors.push('no audio track');
-  if (D < 25 || D > 120) errors.push(`duration ${D.toFixed(1)} s is outside 25-120 s`);
-  else if (D > 70) warnings.push(`duration ${D.toFixed(1)} s (target 60-65 s)`);
+  if (D < V.min_seconds || D > V.max_seconds) errors.push(`duration ${D.toFixed(1)} s is outside ${V.min_seconds}-${V.max_seconds} s`);
+  else if (D > V.warn_over_seconds) warnings.push(`duration ${D.toFixed(1)} s (target under ${V.warn_over_seconds} s)`);
 
   // loudness + clipping
   const loud = await sh('ffmpeg', ['-hide_banner', '-nostats', '-i', f, '-af', 'ebur128=peak=true', '-f', 'null', '-']);
@@ -37,7 +37,7 @@ export async function qc(cfg, job) {
   // contact sheet: 12 frames, 4 per row
   const times = Array.from({ length: 12 }, (_, i) => +(0.1 + (D - 0.3) * i / 11).toFixed(2));
   const sel = times.map(t => `lt(prev_pts*TB\\,${t})*gte(pts*TB\\,${t})`).join('+');
-  await sh('ffmpeg', ['-y', '-loglevel', 'error', '-i', f, '-vf', `select='${sel}',scale=270:480,tile=4x3:padding=6:color=black`, '-frames:v', '1', '-vsync', 'vfr', job.f('contact.jpg')]);
+  await sh('ffmpeg', ['-y', '-loglevel', 'error', '-i', f, '-vf', `select='${sel}',scale=${V.width > V.height ? '480:270' : '270:480'},tile=4x3:padding=6:color=black`, '-frames:v', '1', '-vsync', 'vfr', job.f('contact.jpg')]);
 
   return { ok: errors.length === 0, errors, warnings, duration: +D.toFixed(2), loudness: I, peak };
 }
