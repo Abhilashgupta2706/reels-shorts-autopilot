@@ -152,7 +152,9 @@ async function daily(cfg) {
     const tc = forTrack(cfg, name);
     await loadStyle(tc);
     for (let n = 1; n <= (t.posts_per_day || 1); n++) {
-      const st = await runDay(tc, `${today(cfg)}-${name}-${n}`);
+      // switching to tracks mid-day: today's unfinished single-video job (named just <date>) carries on as the first track's first post
+      const legacy = n === 1 && name === tr[0][0] && fs.existsSync(h('state', 'jobs', `${today(cfg)}.json`));
+      const st = await runDay(tc, legacy ? today(cfg) : `${today(cfg)}-${name}-${n}`);
       if (st === 'waiting') break;           // the next post of this track starts after this one is scheduled
     }
   }
