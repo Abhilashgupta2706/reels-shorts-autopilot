@@ -6,22 +6,24 @@ looks wrong, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 ## A normal day
 
 The times below are for `runner: actions` (GitHub Actions). The workflow's cron makes hourly check-ins from
-06:30 to 20:30 IST. On a VM, the same steps run inside one long process, so answers are picked up within
+06:47 to 20:47 IST (plus 07:17, 08:17, 09:17). GitHub runs schedules "best effort", so a check-in can start late
+or be skipped. On a VM, the same steps run inside one long process, so answers are picked up within
 `run.poll_minutes`.
 
 | When | What happens | What you see |
 |---|---|---|
-| 06:30 | Picks the next free posting slot, at least `run.lead_hours` ahead, then a category, then writes the script | `💡 Got it…` if you sent an idea; otherwise nothing yet |
-| ~06:40 | Voice, render, sound, QC, AI review of 12 frames | `👀 Review found issues…`, but only when the review flags something |
-| ~06:45 | Uploads the video to your scheduler (Uplika) and **asks you** (`approval.enabled: true`) | the video, with **✅ Schedule / ⏭ Skip** |
+| ~06:47 | Picks the next free posting slot, at least `run.lead_hours` ahead, then a category, then writes the script | `💡 Got it…` if you sent an idea; otherwise nothing yet |
+| ~07:00 | Voice, render, sound, QC, AI review of 12 frames | `👀 Review found issues…`, but only when the review flags something |
+| ~07:05 | Uploads the video to your scheduler (Uplika) and **asks you** (`approval.enabled: true`) | the video, with **✅ Schedule / ⏭ Skip** |
 | next check-in after you answer | Schedules the post in Uplika, or skips the day | `👍 Scheduling…`, then `✅ Scheduled "…"` with **🗑 Delete / ⏩ +1 day / ⏩ +2 days** |
 | until the slot | You can still delete or move it | `🗑 Deleted…` / `⏩ Moved to…` after your tap |
-| slot time | Uplika sends it to YouTube, public | the Short is live |
+| slot time | Uplika sends it out, public | the Short / Reel is live |
 | every 3 h | Comments job: playlists, and replies or drafts | `💬 Comments for you (n)` when it drafted answers |
 
-With `approval.enabled: false` there's no question: at ~06:45 it schedules straight away and sends three messages:
-the thumbnail, the YouTube details (title, description, tags) and the video with the `✅ Scheduled` caption and
-🗑 / ⏩ buttons. Do nothing and it goes out; tap 🗑 to cancel or ⏩ to move it.
+With `approval.enabled: false` there's no question: it schedules straight away and sends: the cover, the details
+per platform (YouTube: title, description, tags; Instagram: caption and first comment) and the video with the
+`✅ Scheduled` caption and 🗑 / ⏩ buttons. With `publish.platforms: [youtube, instagram]` it's one video posted to
+both at the same time, and 🗑 / ⏩ act on both. Do nothing and it goes out; tap 🗑 to cancel or ⏩ to move it.
 
 A tap is **not instant** on GitHub Actions. No server is listening, so a tap (✅ ⏭ 🗑 ⏩) or a reply is read at the
 next hourly check-in; the button's spinner stops by itself in the meantime, and the bot confirms once it's applied.
@@ -32,13 +34,14 @@ in the evening is still applied before an overnight slot. To apply it right away
 
 | Message | Meaning | What to do |
 |---|---|---|
-| 🎬 video + ✅ / ⏭ | Today's Short is ready and uploaded, but not scheduled yet | Watch it. Tap ✅ to schedule it or ⏭ to skip the day. Typing `yes` / `no` works too. |
+| 🎬 video + ✅ / ⏭ | Today's video is ready and uploaded, but not scheduled yet | Watch it. Tap ✅ to schedule it or ⏭ to skip the day. Typing `yes` / `no` works too. |
 | 👍 Scheduling "…" | Your ✅ was read | Nothing |
 | ⏭ Skipped "…" | Your ⏭ was read. Nothing will be posted for that slot. | Nothing |
-| 🖼 Thumbnail, then 📋 Goes to YouTube… (title, description, tags), then 🎬 the video + ✅ Scheduled "…" + 🗑 / ⏩ buttons | It's in Uplika → Scheduled and goes out at that time, exactly as described. The thumbnail is the cover frame (YouTube picks the frame on Shorts; you can change it in the YouTube app). If the video is over Telegram's 50 MB limit, the contact sheet comes instead. | Nothing, or tap 🗑 Delete / ⏩ +1 day / ⏩ +2 days, or reply `delete` / `delay 5` |
-| 🗑 Deleted "…" | Your delete was applied. Nothing reached YouTube. The slot is free again. | Nothing |
-| ⏩ Moved "…" to … | Your delay was applied (same time, N days later) | Nothing. If it says another video is also then, delay one of them again. |
-| "… is already live on YouTube. Reply "delete confirm"…" | You tapped 🗑 after it went out | Reply `delete confirm` to remove it from YouTube, or ignore |
+| 🖼 Cover, then 📋 YouTube… / 📋 Instagram… (one per platform), then 🎬 the video + ✅ Scheduled "…" on YouTube + Instagram + 🗑 / ⏩ buttons | It's in Uplika → Scheduled and goes out at that time, exactly as described. Instagram uses the cover as the Reel cover; on Shorts YouTube picks the frame (you can change it in the YouTube app). If the video is over Telegram's 50 MB limit, the contact sheet comes instead. | Nothing, or tap 🗑 Delete / ⏩ +1 day / ⏩ +2 days, or reply `delete` / `delay 5` |
+| 🗑 Deleted "…" | Your delete was applied on every platform. Nothing was posted. The slot is free again. | Nothing |
+| ⏩ Moved "…" to … | Your delay was applied (same time, N days later, every platform) | Nothing. If it says another video is also then, delay one of them again. |
+| "… is already live on … Reply "delete confirm"…" | You tapped 🗑 after it went out | Reply `delete confirm` to remove it there, or ignore |
+| ✅ Scheduled … with "⚠️ Not scheduled on Instagram: …" | One platform failed; the others are scheduled | See TROUBLESHOOTING → Instagram. Post that one by hand if you want it today. |
 | ⚠️ Couldn't delete / delay it | Uplika refused (the reason follows) | Do it in Uplika → Scheduled; see TROUBLESHOOTING |
 | ⏰ No answer, so "…" is being scheduled | The deadline passed (`approval.hours_before_slot` before the slot, at the latest `approval.latest`) and `on_timeout: publish` | Tap 🗑 on the `✅ Scheduled` message that follows if you don't want it |
 | 👀 Review found issues in "…" | The AI reviewer flagged something in 12 frames of the video. It's advice: with approval on, scheduling still waits for your ✅; with approval off, it's scheduled anyway. | Watch the video that follows. Tap ⏭ (approval on) or 🗑 Delete (approval off) if you agree. |
@@ -49,7 +52,7 @@ in the evening is still applied before an overnight slot. To apply it right away
 | ❌ Today's Short stopped: … | The day failed or was skipped. The reason is in the message. | Look it up in [TROUBLESHOOTING](TROUBLESHOOTING.md) |
 | 💬 Comments for you (n) | Draft answers to viewer questions (`comments.questions: draft`) | Reply on YouTube yourself, or set `questions: auto` |
 
-**Silence is a signal too.** If you've had no video by ~08:00 on a posting day, something stopped before the
+**Silence is a signal too.** If you've had no video by ~09:30 on a posting day, something stopped before the
 first message. See [TROUBLESHOOTING → No message at all](TROUBLESHOOTING.md#no-message-at-all).
 
 ## Give it your idea
@@ -77,6 +80,7 @@ Run these from your private repo folder. `you/my-channel` is your private repo.
 | Post it later | Tap ⏩ +1 day / +2 days, or reply `delay 5` for any number of days (same time of day) |
 | Remove one that's already live | Reply `delete confirm` |
 | Schedule without asking me | `approval.enabled: false` (you still get 🗑 / ⏩ afterwards) |
+| Post Shorts only / Reels only / both | `publish.platforms: [youtube]` / `[instagram]` / `[youtube, instagram]` in `config.yaml` |
 | Pause everything | `gh workflow disable autopilot -R you/my-channel` (turn it back on with `enable`) |
 | Redo today from scratch | Delete `state/jobs/<today>.json` in your private repo, then start a run |
 | Change posting times | Edit `schedule:` in `config.yaml` |
@@ -88,7 +92,7 @@ Run these from your private repo folder. `you/my-channel` is your private repo.
 | Thing | Where |
 |---|---|
 | Today's job, every step with a timestamp | `state/jobs/<date>.json` → `log` |
-| Every video made (slot, title, post id) | `state/ledger.json`. It prevents double posts and repeated topics. |
+| Every video made (slot, title, post ids per platform) | `state/ledger.json`. It prevents double posts and repeated topics. |
 | Each run's console output | GitHub → **Actions** → the run → **Run** step |
 | Settings | `config.yaml` (no secrets) |
 | Keys | GitHub → Settings → Secrets and variables → Actions (or `.env` on a VM) |
@@ -99,6 +103,8 @@ Run these from your private repo folder. `you/my-channel` is your private repo.
   Check usage under GitHub → Settings → Billing.
 - **Claude token** (`claude setup-token`): valid for 1 year. Put a reminder in your calendar to renew it.
 - **Gemini free tier:** a daily quota. If it runs out, the manual path and then the backup queue take over.
-- **Uplika:** YouTube posting has a per-workspace daily cap, and the API is subject to your plan.
+- **Uplika:** YouTube posting has a per-workspace daily cap; Instagram allows 100 posts per 24 h. The API is subject to
+  your plan.
 - **Shorts thumbnails:** schedulers can't set a custom thumbnail on a Short. YouTube picks a frame, so styles
-  put a strong frame early (`cover_time`). You can pick a frame in the YouTube app afterwards.
+  put a strong frame early (`cover_time`). You can pick a frame in the YouTube app afterwards. Instagram Reels do get
+  the cover image.

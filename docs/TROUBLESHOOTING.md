@@ -17,12 +17,13 @@ gh run view --log-failed -R you/my-channel | tail -40   # why the last failed ru
 ### I tapped ✅ and nothing happened
 - **Cause:** on GitHub Actions nothing is listening between runs. Your tap is stored by Telegram and read at
   the next hourly check-in (the workflow runs even while the job is "waiting" when Telegram has something new).
-- **Fix:** wait for the next check-in at :30, or start a run (Actions → autopilot → Run workflow). Typing `yes`
+- **Fix:** wait for the next check-in, or start a run (Actions → autopilot → Run workflow). Typing `yes`
   works the same way. The button's spinner stopping without a message is normal; the confirmation comes from the run.
 
 ### No message at all
 1. Check whether the run happened: `gh run list`. If there were no runs, the workflow is disabled (**Actions**
-   tab → enable it), or Actions minutes are used up.
+   tab → enable it), or Actions minutes are used up. If there were only a few short ✓ runs all day, GitHub dropped
+   the scheduled ones: start a run by hand, and make sure your workflow is the current template (off-:00 times).
 2. If the run passed but nothing arrived, `TELEGRAM_CHAT_ID` is missing or wrong. A run can render a video
    without it. You must also have pressed **Start** in the bot and sent it a message once.
 3. Find your chat id again: see [deploy/github-actions](../deploy/github-actions/README.md) (the `getUpdates`
@@ -51,23 +52,32 @@ Read the job log for `publish uplika failed: …`:
 |---|---|
 | `no UPLIKA_TOKEN` | Add the secret: Uplika → Dashboard → API Keys |
 | `→ 401` | The key is wrong or revoked. Make a new one. |
-| `→ 403` | The key lacks `posts:write`, or doesn't cover the workspace that holds the YouTube connection |
-| `no YouTube account found` | Connect YouTube in Uplika → Connections. If there are several, set `publish.uplika.account_id` (`npm run probe-uplika` lists them). |
+| `→ 403` | The key lacks `posts:write`, or doesn't cover the workspace that holds the connection |
+| `no YouTube account found` | Connect YouTube in Uplika → Connections. If there are several, set `publish.uplika.accounts.youtube` (`npm run probe-uplika` lists them). |
 | `media_not_uploaded` / `presign` errors | A temporary upload problem. The next run retries. If it keeps failing, delete `uplikaMedia` from the job file. |
-| `uplika post failed: …` | Uplika or YouTube refused the post: a quota (posts per day), or the title or description. The text after `failed:` says which. |
+| `uplika post failed: …` | Uplika or the platform refused the post: a quota (posts per day), or the title or description. The text after `failed:` says which. |
 
-Scheduled posts wait in Uplika → **Scheduled** until their time (`scheduledAt`), then go to YouTube. Also check that
+Scheduled posts wait in Uplika → **Scheduled** until their time (`scheduledAt`), then go out. Also check that
 the state shows `approval.decision: "yes"`, `"timeout"` or `"not asked"` (`approval.enabled: false`). If the job is still at `stage:
 approve`, it hasn't been answered yet.
 
 ### It posted twice
-It shouldn't: the job stores `uplikaPost`, and each post carries an `Idempotency-Key`. If it happened, the job
+It shouldn't: the job stores `uplikaPosts`, and each post carries an `Idempotency-Key`. If it happened, the job
 file was deleted after a successful post and the day was run again. Delete the duplicate in Uplika.
 
 ### Test your key without posting
 ```bash
 read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.sh probe-uplika; unset UPLIKA_TOKEN
 ```
+
+### Instagram
+
+| Log or message says | Fix |
+|---|---|
+| `no Instagram account found in Uplika` | Connect the account in Uplika → Connections (it must be a Professional account: Creator or Business). If you have several, set `publish.uplika.accounts.instagram` (`npm run probe-uplika` lists them). |
+| `publish uplika instagram failed: … 4xx` | Uplika or Instagram refused the Reel (often the caption over 2,200 characters, or a permission on the connection). Reconnect the account in Uplika and check the message after `failed:`. |
+| `instagram cover upload failed` | Only the cover: the Reel still goes out, with the frame at `cover_time` as its cover. |
+| `⚠️ Couldn't delete it: Instagram: …` | Deleting an Instagram post that's already live only works for accounts connected through Facebook. A scheduled one can always be removed in Uplika → Scheduled. |
 
 ## The script (brains)
 
@@ -95,6 +105,7 @@ read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.
 | Symptom | Cause | Fix |
 |---|---|---|
 | The video was made in the middle of the night | A scheduled run that GitHub delayed by hours. Since `run.start_after` (default 06:00) a scheduled run won't start a new day before then. | Nothing. A manual **Run workflow** still starts it any time. |
+| The video was made in the evening, or not at all | GitHub dropped the morning scheduled runs | Start a run by hand. The current workflow template avoids :00 and adds morning check-ins. |
 | I got a picture (contact sheet) instead of the video | The video was over Telegram's 50 MB bot limit, or Telegram refused it | Watch it in Uplika → Scheduled. If it keeps happening, the renders are too long or too high-bitrate. |
 | The video is for tomorrow, not today | Today's slot was already taken (in the ledger) or less than `lead_hours` away | Expected. Lower `run.lead_hours` if you want same-day posts closer to the slot. |
 | `no free slot in the next 9 days` | Every slot in the ledger is taken, or `schedule:` is empty | Check `schedule:`. Remove stale rows from `state/ledger.json` if you reset things. |
