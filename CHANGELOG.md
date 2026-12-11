@@ -16,6 +16,9 @@
 - After scheduling, Telegram gets the thumbnail, the YouTube details (title, description, tags) and the video with the 🗑 / ⏩ buttons
   (contact sheet only as a fallback); review notes are text only; long messages with a file are no longer sent twice
 - `run.start_after` (default 06:00): a delayed scheduled run on Actions won't start a new day's video at night
+- Actions schedule moved off :00 (GitHub drops many runs there) with extra morning check-ins
+- Instagram Reels: `publish.platforms: [youtube]`, `[instagram]` or both. Same video and time; Reels get their own caption
+  (`spec.instagram.caption` or built from the spec), the cover image and hashtags in the first comment. 🗑 / ⏩ act on every platform
 - Your idea first: send the bot `idea: <topic>`, or use `inbox/next.txt`, `inbox/<date>.txt` or a full `inbox/<date>.json`
 - Comments job: playlists, drafted or automatic answers to questions
 - Unit tests (`npm run test:unit`) with fake Telegram + Uplika servers

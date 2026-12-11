@@ -77,12 +77,20 @@ approval:                      # needs Uplika + Telegram
   latest: "23:00"              # … but no later than this the same day
 
 publish:
+  platforms: [youtube]         # where each video goes: [youtube] Shorts only · [instagram] Reels only · [youtube, instagram] both
+                               # (same video, same time, one Uplika post per platform; 🗑 / ⏩ act on all of them)
   order: [uplika, youtube_api, notify]
   privacy: public
   category_id: "28"            # Science & Technology
   uplika:                      # Uplika REST API: Dashboard → API Keys (scopes accounts:read + posts:write)
     token_env: UPLIKA_TOKEN    # the API key (sk_...), as an env var / Actions secret
-    account_id: ""             # your YouTube connection id; `npm run probe-uplika` lists them (left empty = the only YouTube one)
+    accounts:                  # connection ids per platform; `npm run probe-uplika` lists them
+      youtube: ""              # empty = the only YouTube account connected in Uplika (older configs: account_id)
+      instagram: ""            # empty = the only Instagram account (a Professional account, connected in Uplika)
+  instagram:                   # Reels (only used when instagram is in platforms)
+    cover: true                # upload the cover frame as the Reel's cover image (else Instagram uses the frame at cover_time)
+    hashtags_in_first_comment: true   # hashtags go in the first comment, so the caption stays clean
+    share_to_feed: true        # also show the Reel in the main profile grid
   youtube_api:
     audited: false             # set true ONLY after Google approves your API project (else uploads get locked private)
   notify: {}                   # last resort: sends you the finished video + metadata to post by hand
