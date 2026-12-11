@@ -30,7 +30,7 @@ A channel's look, settings and data live in the owner's own private folder or re
 | `src/outputs.js` | per-platform outputs: which platforms a style renders, and a job *view* with its own folder, build and QC |
 | `src/produce.js` | voice → build (style's `build()`) → render → audio; engine scripts can be overridden by `<style>/engine/` |
 | `src/voice.js` | Piper / Edge / test voice + word timings |
-| `src/qc.js` | resolution, duration, loudness, black/frozen frames, contact sheet |
+| `src/qc.js` | resolution, black bars (picture must fill the frame), duration, loudness, black/frozen frames, contact sheet |
 | `src/approve.js` | Telegram ✅ / ⏭ question, reading answers across runs, `idea:` messages |
 | `src/manage.js` | after scheduling: the `✅ Scheduled` message with 🗑 Delete / ⏩ delay, and applying those later (`telegram-seen.json`) |
 | `src/uplika.js`, `src/publish.js` | Uplika REST (presign → upload → complete → post with `scheduledAt`; PATCH to move, DELETE to remove), one post per platform in `publish.platforms` (YouTube, Instagram); adapter chain Uplika → YouTube API → Telegram hand-off |
