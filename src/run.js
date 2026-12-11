@@ -115,12 +115,12 @@ async function step(cfg, job) {
         const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
       }
       const res = await publish(cfg, job);
-      const row = { date: job.date, ...(s.track ? { track: s.track } : {}), slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
+      const row = { date: job.date, ...(s.track ? { track: s.track } : {}), ...(s.thumbnailFile ? { thumb: s.thumbnailFile } : {}), slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
       ledger.add(row);
       const meta = { ...postMeta(cfg, job), failed: res.failed };
       const outs = outputsOf(cfg, style()), main = view(job, outs?.[0]), cov = view(job, outputFor(outs, 'instagram'));
       const extra = (outs || []).slice(1).map(pf => ({ file: view(job, pf).f('final.mp4'), label: pf }));
-      if (res.via === 'uplika' && await announce(cfg, row, { video: main.f('final.mp4'), cover: cov.f('cover.png'), file: main.f('contact.jpg'), meta, extra })) return job.done('publish', { publish: res });
+      if (res.via === 'uplika' && await announce(cfg, row, { video: main.f('final.mp4'), cover: fs.existsSync(main.f('thumbnail.jpg')) ? main.f('thumbnail.jpg') : cov.f('cover.png'), file: main.f('contact.jpg'), meta, extra })) return job.done('publish', { publish: res });
       if (!res.manual) await tell(cfg, `✅ Scheduled "${s.spec.title}" for ${s.slotIso} via ${res.via} (brain: ${s.brain}).\nCancel before then if you don't like it.${s.qc?.warnings?.length ? `\nQC notes: ${s.qc.warnings.join('; ')}` : ''}`, { file: main.f('contact.jpg') });
       return job.done('publish', { publish: res });
     }

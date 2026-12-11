@@ -12,8 +12,8 @@ before the next starts, so a crash, reboot or usage limit resumes at the right p
 | `spec` | brain.js | `spec.json`, validated by `spec.js` (schema + word count + content rules). Your input wins: `inbox/<date>.json` is used as-is; an idea (Telegram `idea: …`, `inbox/<date>.txt`, `inbox/next.txt`) becomes the topic |
 | `voice` | voice.js | `speech.wav`, `words.json`, then `captions.json` + `hl.json` (engine scripts) |
 | `build` | the style pack's `build()` | `short.html` (a page that draws any frame) + sound cues |
-| `render` | produce.js | frames → `silent.mp4` (resumable: existing frames are skipped) |
-| `audio` | produce.js | SFX + original beat + mix → `final.mp4`, `cover.png`, `source.zip` |
+| `render` | produce.js | frames → `silent.mp4` (resumable: existing frames are skipped; over 3,000 frames: chunks encoded to `seg_NNN.mp4` and joined) |
+| `audio` | produce.js | SFX + original beat + mix → `final.mp4`, `cover.png` (+ `thumbnail.jpg` if the style draws one), `source.zip` |
 | `qc` | qc.js | checks + `contact.jpg` |
 | `review` | brain.js | a vision model reads the contact sheet |
 | `approve` | approve.js | uploads the video to the scheduler, sends it to you on Telegram with ✅ / ⏭, then waits for the answer (or the deadline) across runs |

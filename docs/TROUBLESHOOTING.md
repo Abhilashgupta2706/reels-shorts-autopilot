@@ -107,6 +107,15 @@ read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.
 | A track never starts | It is `waiting` (limit or your answer), or `posts_per_day` posts already exist for today | `node src/run.js status` lists today's jobs |
 | `work files missing on this machine` | A fresh CI machine. The video is rebuilt from the saved spec. | Nothing; this is expected on Actions |
 
+### A long video: `thumbnail failed` in the comments job
+Setting a custom thumbnail needs the YouTube OAuth token (`youtube-auth`) and a channel that YouTube has verified (phone) for custom thumbnails; it also only
+works once the video exists, so a scheduled video is tried again at each comments run (three times). If it keeps failing, upload `thumbnail.jpg` (it was sent on
+Telegram, and is in `state/thumbnails/`) in YouTube Studio → Content → the video → Thumbnail.
+
+### A long video stops in the render stage
+Re-run: finished 1,800-frame chunks are kept as `seg_NNN.mp4` in the job's `work/` folder and skipped, so it continues where it stopped. On GitHub Actions `work/`
+is not kept between runs, so a run that hits the 120 minute job limit starts the render again: shorten the video, or raise `timeout-minutes` in the workflow.
+
 ## Timing and slots
 
 | Symptom | Cause | Fix |

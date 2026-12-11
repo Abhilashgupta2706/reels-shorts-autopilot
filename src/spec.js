@@ -76,11 +76,28 @@ export function check(spec, style, ctx = {}) {
   return { ok: errors.length === 0, errors, words: wc };
 }
 
+// YouTube chapters for a long video's description: [{ t: seconds, title }] -> "0:00 Intro\n1:12 ...". YouTube only makes chapters when the first
+// is at 0:00, there are at least three, and each lasts at least 10 s: so the first is moved to 0:00 and a chapter too close to the one before is dropped.
+export function chapterList(chapters) {
+  if (!Array.isArray(chapters)) return '';
+  const out = [];
+  for (const c of [...chapters].sort((a, b) => a.t - b.t)) {
+    const t = out.length ? Math.floor(c.t) : 0, title = String(c.title || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (!title || (out.length && t - out[out.length - 1].t < 10)) continue;
+    out.push({ t, title });
+  }
+  if (out.length < 3) return '';
+  const fmt = t => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60, ss = String(s).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
+  return out.map(c => `${fmt(c.t)} ${c.title}`).join('\n');
+}
+
 export function fullDescription(spec, extra = {}) {
   const shorts = extra.shorts !== false;     // long videos don't get #shorts
   const tags = (spec.hashtags?.length ? spec.hashtags : shorts ? ['#shorts'] : []).join(' ');
   let d = spec.description.trim();
   if (spec.full_list) d += `\n\n${spec.full_list.trim()}`;
+  const chap = chapterList(extra.chapters);
+  if (chap) d += `\n\nChapters:\n${chap}`;
   if (extra.related) d += `\n\nRelated: ${extra.related.title} → ${extra.related.url}`;
   return `${d}\n\n${!shorts || tags.includes('#shorts') ? tags : tags + ' #shorts'}`.trimEnd();
 }

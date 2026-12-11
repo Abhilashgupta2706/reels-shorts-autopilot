@@ -63,6 +63,12 @@ export async function authorize(cfg) {
   console.log('Saved state/youtube-token.json. Put its contents in the YOUTUBE_OAUTH_TOKEN secret for the server.');
 }
 
+// Set a custom thumbnail (JPG/PNG up to 2 MB). Only works on a verified channel and once the video exists; the caller records the failure.
+export async function setThumbnail(cfg, videoId, file) {
+  const api = await yt(cfg);
+  await api.thumbnails.set({ videoId, media: { mimeType: /\.png$/i.test(file) ? 'image/png' : 'image/jpeg', body: fs.createReadStream(file) } });
+}
+
 export async function uploadVideo(cfg, { file, title, description, tags, publishAt }) {
   const api = await yt(cfg);
   const r = await api.videos.insert({

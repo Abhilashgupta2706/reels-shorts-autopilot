@@ -1,8 +1,9 @@
 // Runs every few hours: after-publish housekeeping + comment replies.
 //  - finds the YouTube id of videos scheduled through Uplika, adds them to their pillar's playlist
 //  - drafts or answers viewers' questions; never touches anything else
+import fs from 'node:fs';
 import { ledger, readJSON, writeJSON, h } from './lib.js';
-import { findByTitle, addToPlaylist, reply, threads } from './youtube.js';
+import { findByTitle, addToPlaylist, setThumbnail, reply, threads } from './youtube.js';
 import { quickText } from './brain.js';
 import { tell } from './notify.js';
 import { theme } from './produce.js';
@@ -14,6 +15,13 @@ export async function housekeeping(cfg, row) {
     if (!v) return done;
     ledger.update(row.date, { videoId: v.id, url: v.url }); Object.assign(row, { videoId: v.id, url: v.url });
     done.push('found video');
+  }
+  if (row.thumb && !row.thumbSet) {              // a long video with a thumbnail the style drew (state/thumbnails/): set it once the video is on YouTube
+    const file = h(row.thumb);
+    if (fs.existsSync(file) && (row.thumbTries || 0) < 3) {
+      try { await setThumbnail(cfg, row.videoId, file); ledger.update(row.date, { thumbSet: true }); done.push('thumbnail set'); }
+      catch (e) { ledger.update(row.date, { thumbTries: (row.thumbTries || 0) + 1 }); done.push(`thumbnail failed (set it in YouTube Studio, the image was sent on Telegram): ${e.message.slice(0, 120)}`); }
+    }
   }
   const pl = cfg.playlists?.[row.pillar];
   if (pl && !row.playlisted) {

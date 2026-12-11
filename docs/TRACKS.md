@@ -66,7 +66,16 @@ Every post is a full run: one AI script, voice, render, mix and QC (about 5 minu
 style). Two tracks with three posts a day is about three times the compute of one video a day. Long videos render roughly in proportion to
 their length (frames), so they need a longer job timeout.
 
-## Not covered yet
+## Long videos
 
-A long-video style (landscape page, chapters, a longer prompt) is something you write in your style pack; the engine only sizes, checks and
-publishes the file (QC dimensions and length, Uplika upload size, no `#shorts`). It has not been rendered at 1920x1080 yet.
+A long-video style (landscape page, chapters, a longer prompt) is something you write in your style pack. The engine sizes, checks and
+publishes the file (QC dimensions and length, no `#shorts`) and does the heavy parts for it:
+
+- **Chunked render.** A video over 3,000 frames (about 100 s) is rendered in chunks of 1,800 frames; each chunk is encoded to a segment mp4 and its
+  JPEG frames are deleted, then the segments are joined without re-encoding. Disk stays small (an 18,000-frame, 10 min video would otherwise leave
+  several GB of JPEGs) and a crash resumes at the chunk it stopped in. Measured on a 4-core machine: about 32 frames/s at 1920x1080 with a canvas
+  page, so a 10 min video renders in about 10 minutes; a 2-core GitHub runner is roughly half as fast.
+- **Chapters.** `build()` may return `chapters: [{ t, title }]` (seconds); the description gets a `Chapters:` list YouTube turns into chapters.
+- **Thumbnail.** `build()` may return `thumbnail: true`; the page then exposes `window.renderThumb()` (returns a PNG data URL). See docs/STYLES.md.
+- **Telegram** cannot take a video over 50 MB: a long video's contact sheet comes instead, then the thumbnail.
+- Plan the job timeout: the Actions template gives a run 120 minutes; a 10 min video needs about 40-60 including the script, voice and QC.

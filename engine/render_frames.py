@@ -3,6 +3,7 @@
 
 Usage:
   python3 render_frames.py <html> --info
+  python3 render_frames.py <html> --thumb <out.png>   (the page's window.renderThumb() -> PNG; exit 3 if the page has none)
   python3 render_frames.py <html> <frames_dir> <start> <end> [--fps 30] [--workers 1]
 
 Writes <frames_dir>/f00000.jpg ... (quality 0.93). Frames that already exist are skipped
@@ -32,6 +33,14 @@ async def main():
         total = round(duration * FPS)
         if info:
             print(f'DURATION={duration} frames@{FPS}fps={total}'); await browser.close(); return
+        if args[1] == '--thumb':
+            has = await first.evaluate("typeof window.renderThumb === 'function'")
+            if not has:
+                await browser.close(); print('page has no renderThumb()'); sys.exit(3)
+            d = await first.evaluate('window.renderThumb()')
+            with open(args[2], 'wb') as fh:
+                fh.write(base64.b64decode(d[d.index(',') + 1:]))
+            await browser.close(); print('thumbnail written'); return
         out, a, b = args[1], int(args[2]), min(int(args[3]), total)
         os.makedirs(out, exist_ok=True)
         pages = [first]
