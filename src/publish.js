@@ -11,6 +11,7 @@ import { fullDescription, instagramCaption, instagramHashtags } from './spec.js'
 import { uploadVideo } from './youtube.js';
 import { tell } from './notify.js';
 import { style } from './style.js';
+import { outputsOf, outputFor, view } from './outputs.js';
 
 const coverTime = () => { try { return style().meta?.cover_time ?? 1.6; } catch { return 1.6; } };
 
@@ -22,17 +23,26 @@ export const platforms = cfg => {
   for (const x of p) if (!PLATFORMS[x]) throw new Error(`publish.platforms: unknown platform "${x}" (use youtube and/or instagram)`);
   return p;
 };
+// The video file for a platform's post: its own output, or the single final.mp4 for a style without outputs.
+const outs = cfg => { try { return outputsOf(cfg, style()); } catch { return null; } };
+export const fileFor = (cfg, job, platform, name = 'final.mp4') => view(job, outputFor(outs(cfg), platform)).f(name);
 const fresh = m => m && (!m.expiresAt || new Date(m.expiresAt) - Date.now() > 2 * 36e5);
 
 // Upload final.mp4 (and, for Instagram, the cover image) once and remember the media ids, so a later run
 // (a fresh CI machine) needs no files.
 export async function prepareUplika(cfg, job) {
-  if (!fresh(job.s.uplikaMedia)) {
-    job.set({ uplikaMedia: await uploadMedia(cfg, job.f('final.mp4'), { durationMs: Math.round((job.s.qc?.duration || 0) * 1000) || undefined }) });
+  const split = !!outs(cfg);            // per-platform outputs: each platform gets its own file, uploaded once
+  for (const pf of split ? platforms(cfg) : [null]) {
+    const have = pf ? job.s.uplikaMedias?.[pf] : job.s.uplikaMedia;
+    if (fresh(have)) continue;
+    const qcOf = pf ? job.s.outputs?.[outputFor(outs(cfg), pf)]?.qc : job.s.qc;
+    const m = await uploadMedia(cfg, pf ? fileFor(cfg, job, pf) : job.f('final.mp4'), { durationMs: Math.round((qcOf?.duration || job.s.qc?.duration || 0) * 1000) || undefined });
+    job.set(pf ? { uplikaMedias: { ...(job.s.uplikaMedias || {}), [pf]: m }, uplikaMedia: job.s.uplikaMedia || m } : { uplikaMedia: m });
   }
   const wantCover = platforms(cfg).includes('instagram') && cfg.publish.instagram?.cover !== false;
-  if (wantCover && !fresh(job.s.uplikaCover) && fs.existsSync(job.f('cover.png'))) {
-    try { job.set({ uplikaCover: await uploadMedia(cfg, job.f('cover.png'), { contentType: 'image/png', fileName: 'cover.png' }) }); }
+  const coverFile = fileFor(cfg, job, 'instagram', 'cover.png');
+  if (wantCover && !fresh(job.s.uplikaCover) && fs.existsSync(coverFile)) {
+    try { job.set({ uplikaCover: await uploadMedia(cfg, coverFile, { contentType: 'image/png', fileName: 'cover.png' }) }); }
     catch (e) { job.note(`instagram cover upload failed (the Reel uses the cover frame instead): ${e.message.slice(0, 200)}`); }
   }
   return job.s.uplikaMedia;
@@ -52,7 +62,7 @@ async function viaUplika(cfg, job, meta) {
     try {
       const accountId = await accountFor(cfg, platform);
       const res = await schedulePost(cfg, {
-        platform, accountId, mediaId: job.s.uplikaMedia.id, title: meta.title, description: meta.description, tags: meta.tags,
+        platform, accountId, mediaId: (job.s.uplikaMedias?.[platform] || job.s.uplikaMedia).id, title: meta.title, description: meta.description, tags: meta.tags,
         scheduledAt: meta.publishAtLocal, key: `shorts-autopilot-${job.date}-${platform}-${meta.publishAt}`,   // key prefix kept from the old repo name so already-scheduled posts stay idempotent
         instagram: { caption: meta.instagram.caption, firstComment: meta.instagram.firstComment, coverMediaId: job.s.uplikaCover?.id,
           thumbOffsetMs: Math.round(coverTime() * 1000) },
@@ -69,14 +79,15 @@ async function viaUplika(cfg, job, meta) {
 async function viaYouTube(cfg, job, meta) {
   if (!platforms(cfg).includes('youtube')) throw new Error('youtube_api skipped: YouTube is not in publish.platforms');
   if (!cfg.publish.youtube_api.audited) throw new Error('youtube_api skipped: project not audited (uploads would be locked private)');
-  const r = await uploadVideo(cfg, { file: job.f('final.mp4'), title: meta.title, description: meta.description, tags: meta.tags, publishAt: meta.publishAt });
+  const r = await uploadVideo(cfg, { file: fileFor(cfg, job, 'youtube'), title: meta.title, description: meta.description, tags: meta.tags, publishAt: meta.publishAt });
   return { via: 'youtube_api', ...r };
 }
 
 async function viaNotify(cfg, job, meta) {
-  if (!fs.existsSync(job.f('final.mp4'))) throw new Error('no video file on this machine to send');
+  const file = fileFor(cfg, job, 'youtube');
+  if (!fs.existsSync(file)) throw new Error('no video file on this machine to send');
   const when = whenLocal(cfg, new Date(meta.publishAt));
-  const sent = await tell(cfg, `🎬 Ready to post · ${when}\n${meta.title}\n\n(Couldn't schedule automatically. Title, description and tags follow as separate messages: long-press → Copy.)`, { file: job.f('final.mp4') });
+  const sent = await tell(cfg, `🎬 Ready to post · ${when}\n${meta.title}\n\n(Couldn't schedule automatically. Title, description and tags follow as separate messages: long-press → Copy.)`, { file });
   if (!sent) throw new Error('Telegram did not deliver the video: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (and message the bot once)');
   await tell(cfg, meta.title);
   await tell(cfg, meta.description);

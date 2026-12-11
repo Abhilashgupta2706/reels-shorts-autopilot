@@ -69,6 +69,54 @@ The engine opens the page with `?capture=1`, calls `renderFrame` for every frame
 **Cues** feed `engine/sfx_engine.py`: `[{ "t": 3.2, "type": "pop", "gain": 0.4 }, …]`; see the cue list at
 the top of that file. **sceneStarts** let the background beat land its downbeats on your cuts.
 
+## Variants: rotate the look without repeating
+
+A style that wants its videos to vary (format, hook type, skin, ending …) ships `variants.json`. The **engine picks**, not the AI,
+so the choice follows the history instead of the model's habits. The style gives the values their meaning.
+
+```json
+{
+  "axes": {
+    "format": { "avoidLast": 2, "values": { "countdown": { "weight": 3, "brief": "an N-things countdown" }, "myth": { "brief": "Not X, not Y, Z" } } },
+    "skin":   { "values": ["grid", "dots", "plain"] },
+    "ending": { "per": "platform", "values": { "save-send": { "platforms": ["instagram"] }, "linked-video": { "platforms": ["youtube"] } } }
+  },
+  "rules": [ { "when": { "format": "myth" }, "forbid": { "hook": ["number-gap"] } } ],
+  "pairs": ["format", "skin"], "pairWindow": 10
+}
+```
+
+- Axes are picked **in order**; a rule only constrains axes that come after the one it names.
+- A value is not reused within the last `avoidLast` videos (default 2). If that leaves nothing, the rule is relaxed rather than failing.
+  **Weights only matter when `avoidLast` is smaller than the number of values minus one**: with 3 values and `avoidLast: 2` exactly one value is
+  allowed each day, so the order just cycles.
+- Among the allowed values, the pick is weighted by `weight` and by how long ago the value was last used.
+- `pairs` / `pairWindow`: the same combination (here format + skin) is redrawn if it appeared in the last N videos.
+- `"per": "platform"` picks a value for each platform; `platforms` on a value limits where it can be used.
+- The pick uses the date as its seed, is saved in job state (`variant`) and in the ledger row, and is the same on a retry.
+
+The style receives it as `ctx.variant` in `build()`, as `ctx.variant` in `check(spec, ctx)`, and in `prompt.md` as `{{variant}}`,
+`{{variant_<axis>}}`, `{{variant_<axis>_<platform>}}` and `{{variant_<axis>_brief}}` (the `brief` text of the chosen value).
+Test one render with a chosen value: `node src/run.js produce spec.json --voice=test --variant=format:myth,skin:dots`.
+
+## One video per platform
+
+`style.json` may list `"outputs": ["youtube", "instagram"]`. For every platform in that list that is also in `publish.platforms`, the engine
+runs voice, build, render, audio and QC separately, in `work/<date>/<platform>/`:
+
+- `segments(spec, platform)` and `check(spec, ctx)` may differ per platform (for example the outro); each platform's word count is checked.
+- `build(ctx)` gets `ctx.platform` so the page can use that platform's safe areas and end card.
+- Each Uplika post uploads and uses its own `final.mp4`; the Instagram cover comes from the Instagram output's `cover.png`. A published platform that
+  the style has no output for uses the first output.
+- Telegram sends the cover, the details, the other platforms' videos (no buttons), then the first platform's video with 🗑 / ⏩.
+- `spec.json` and `scene.custom.js` (written by the AI) are shared by all platforms. A style with outputs should either ignore a custom scene
+  or make it respect `ctx.platform`.
+- Piper speaks identical sentences once per day and reuses them for the other platform.
+- Cost: one extra render, mix and QC per platform (about 3 minutes for a 65 s video with a heavy 3D style on a GitHub runner, under a minute for the minimal style) and, if `review.enabled`, one
+  review call per platform. No extra script is written: put the per-platform lines in the same spec.
+
+A style without `outputs` makes one `final.mp4` for every platform, exactly as before.
+
 ## Tips
 
 - Copy `styles/minimal` to start; it's about 150 lines.

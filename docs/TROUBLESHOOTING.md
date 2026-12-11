@@ -98,6 +98,8 @@ read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.
 | `renderer page failed` | The style's page threw a JS error | Run `npm run produce -- spec.json` locally and read the error. If a custom scene broke it, the engine retries without it. |
 | `qc failed: … black frames / frozen / loudness` | A broken render or silent audio | Re-run. If it repeats, render the same spec locally and watch `final.mp4`. |
 | `qc warnings: duration 75 s` | Only a warning: the script is longer than the target | Lower `words` in the style's `style.json` |
+| `youtube: …` / `instagram: …` in the QC errors | The style makes one video per platform (`outputs`); that platform's file failed the check | Open `work/<date>/<platform>/final.mp4` and `contact.jpg` |
+| `variants: axis "…" has no value for …` | A per-platform axis in `variants.json` has no value allowed for that platform | Add a value, or remove the `platforms` limit |
 | `work files missing on this machine` | A fresh CI machine. The video is rebuilt from the saved spec. | Nothing; this is expected on Actions |
 
 ## Timing and slots

@@ -3,6 +3,8 @@
 //   edge  : Microsoft Edge read-aloud via the edge-tts package (unofficial, can break).
 //   test  : silent placeholder at ~155 wpm. Only for dry runs; never publish it.
 import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import { must, sh, p, findFile, readJSON, writeJSON } from './lib.js';
 
 const dur = async f => Number((await must('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f])).trim());
@@ -32,7 +34,10 @@ const VOICES = {
     const list = sentences(script);
     for (let i = 0; i < list.length; i++) {
       const out = job.f(`tts_${i}.wav`);
-      await must('piper', ['--model', model, '--output_file', out], { input: list[i] });
+      // identical sentences (same voice model) are spoken once and reused, e.g. by the other platform's version of a video
+      const cache = path.join(path.dirname(job.dir), '.tts-cache', crypto.createHash('sha1').update(`${cfg.voice.piper.model}:${fs.statSync(model).mtimeMs}\n${list[i]}`).digest('hex') + '.wav');
+      if (fs.existsSync(cache)) fs.copyFileSync(cache, out);
+      else { await must('piper', ['--model', model, '--output_file', out], { input: list[i] }); fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.copyFileSync(out, cache); }
       const d = await dur(out);
       // spread the sentence's words over its audio by character length (good enough for word-by-word captions)
       const toks = list[i].split(/\s+/), lead = 0.08, usable = Math.max(0.2, d - lead - 0.12);

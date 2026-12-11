@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+- Variants: a style can ship `variants.json` (axes such as format, hook, skin, ending, each with values, weights and rules). The engine picks one value per axis for each video from the ledger history, never repeating within `avoidLast` videos, honouring rules and not repeating a combination within `pairWindow`; the pick is deterministic per date, saved in job state and the ledger, and reaches the prompt (`{{variant_format}}`, `{{variant_format_brief}}` …), `check(spec, ctx)` and `build(ctx)` (`ctx.variant`). `produce --variant=format:myth` forces values for a test render
+- Per-platform outputs: `style.json` `outputs: ["youtube", "instagram"]` makes one voice/build/render/mix/QC per published platform (`work/<date>/<platform>/`); `segments(spec, platform)` and `build(ctx.platform)` let a style change the outro, layout and end card per platform; each post uploads its own file; Telegram sends the other platforms' videos too. A style without `outputs` behaves as before. Identical Piper sentences are spoken once and reused
+
 - Starter style `minimal` asks for an optional Instagram caption + hashtags
 - Renamed from shorts-autopilot to reels-shorts-autopilot (it posts Instagram Reels too). Old GitHub links redirect; systemd units are now `reels-shorts-autopilot-*`
 - Daily loop with checkpoints: slot → analysis → spec → voice → build → render → audio → QC → review → approve → publish → post

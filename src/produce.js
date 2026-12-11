@@ -25,7 +25,7 @@ export function theme(cfg) { return readJSON(themeFile(cfg), {}); }
 
 // ---------- voice + captions + keyword boxes ----------
 export async function stageVoice(cfg, job) {
-  const style = await loadStyle(cfg), spec = job.s.spec, { marked } = scriptOf(spec, style);
+  const style = await loadStyle(cfg), spec = job.s.spec, { marked } = scriptOf(spec, style, job.platform);
   fs.writeFileSync(job.f('script_marked.txt'), marked + '\n');
   const plain = (await run(style, 'marks', ['strip', job.f('script_marked.txt')])).trim();
   fs.writeFileSync(job.f('script.txt'), plain + '\n');
@@ -41,7 +41,7 @@ export async function stageVoice(cfg, job) {
 export async function stageBuild(cfg, job, { useCustom = true } = {}) {
   const style = await loadStyle(cfg), spec = job.s.spec, T = theme(cfg);
   const caps = readJSON(job.f('captions.json'));
-  const { segs, tokens } = scriptOf(spec, style);
+  const { segs, tokens } = scriptOf(spec, style, job.platform);
   if (caps.words.length !== tokens) job.note(`warning: ${tokens} script tokens vs ${caps.words.length} caption words`);
 
   // accent: rotate through the theme's accents, never the same as the previous video
@@ -51,6 +51,7 @@ export async function stageBuild(cfg, job, { useCustom = true } = {}) {
   if (accent === last && accents.length > 1) accent = accents[(accents.indexOf(accent) + 1) % accents.length];
 
   const out = await style.mod.build({
+    platform: job.platform || null, variant: job.s.variant || null,
     spec, segs, words: caps.words, captions: caps, hl: readJSON(job.f('hl.json'), {}), theme: T, themeFile: themeFile(cfg), accent, useCustom,
     styleDir: style.dir, job: { dir: job.dir, f: (...a) => job.f(...a), note: m => job.note(m) },
     engine: { sh, must, run: (key, args, opts) => run(style, key, args, opts) },
