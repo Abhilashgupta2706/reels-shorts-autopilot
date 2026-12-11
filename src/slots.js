@@ -16,3 +16,7 @@ export function nextSlot(cfg) {
   }
   throw new Error('no free slot in the next 9 days');
 }
+
+// Posts of this track that are scheduled for the future (not deleted) vs `max_queued` (default posts_per_day + 1). A track that makes a video
+// every day but has fewer slots than days (a skipped weekday) would otherwise queue further and further ahead.
+export const queuedFull = (tc, t) => rowsOf(tc).filter(r => !r.deleted && new Date(r.slot) > new Date()).length >= (t.max_queued ?? (t.posts_per_day || 1) + 1);

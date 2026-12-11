@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Tracks: a track pauses while `max_queued` (default `posts_per_day + 1`) of its posts are already scheduled, so a track with fewer slots than days doesn't queue for ever; `node src/run.js idle` (exit 0 = nothing to do) and the Actions workflow gate use it, because track jobs are named `<date>-<track>-<n>`
+
 - Tracks: switching to `tracks:` mid-day continues today's existing single-video job as the first track's first post instead of starting a second one
 
 - Tracks (`tracks:` in config, docs/TRACKS.md): separate streams such as Shorts, Reels and long videos, each with its own schedule (a time or a list of times per weekday), `posts_per_day`, platforms and optionally style, theme and channel wording. Jobs are named `<date>-<track>-<n>`; slots, category rotation and variants follow each track's own history; 🗑 / ⏩ act per post. `kind: long` sets landscape size, length limits and no `#shorts` (QC, upload size, description). Without `tracks:` nothing changes

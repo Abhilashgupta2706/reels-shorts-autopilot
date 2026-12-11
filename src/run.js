@@ -12,7 +12,7 @@ import { analyze } from './analyze.js';
 import { writeSpec, reviewSheet } from './brain.js';
 import { check as checkSpec } from './spec.js';
 import { loadStyle, style } from './style.js';
-import { nextSlot } from './slots.js';
+import { nextSlot, queuedFull } from './slots.js';
 import { outputsOf, view, withOutput, checkCtx, forOutputs, outputFor } from './outputs.js';
 import { pickVariant } from './variants.js';
 let jobCtx = {};   // today's variant + platforms, for the style's check(spec, ctx)
@@ -152,12 +152,38 @@ async function daily(cfg) {
     const tc = forTrack(cfg, name);
     await loadStyle(tc);
     for (let n = 1; n <= (t.posts_per_day || 1); n++) {
-      // switching to tracks mid-day: today's unfinished single-video job (named just <date>) carries on as the first track's first post
-      const legacy = n === 1 && name === tr[0][0] && fs.existsSync(h('state', 'jobs', `${today(cfg)}.json`));
-      const st = await runDay(tc, legacy ? today(cfg) : `${today(cfg)}-${name}-${n}`);
+      const key = trackJobKey(cfg, tr, name, n);
+      // a track doesn't run ahead of its schedule: with fewer slots than days (e.g. a skipped weekday) it would queue up for ever
+      if (!fs.existsSync(h('state', 'jobs', `${key}.json`)) && queuedFull(tc, t)) { console.log(`${name}: enough posts already queued, not making another yet`); break; }
+      const st = await runDay(tc, key);
       if (st === 'waiting') break;           // the next post of this track starts after this one is scheduled
     }
   }
+}
+
+// job names: <date>-<track>-<n>; switching to tracks mid-day lets today's unfinished single-video job (named just <date>) carry on as the first track's first post
+function trackJobKey(cfg, tr, name, n) {
+  const legacy = n === 1 && name === tr[0][0] && fs.existsSync(h('state', 'jobs', `${today(cfg)}.json`));
+  return legacy ? today(cfg) : `${today(cfg)}-${name}-${n}`;
+}
+// `node src/run.js idle`: exit 0 when a run would do nothing (every job of today is finished, failed or waiting, and no track needs a
+// new one), so a CI workflow can skip its long setup. Waiting on new Telegram input is for the workflow to check.
+function idle(cfg) {
+  const tr = tracksOf(cfg), jobDone = key => {
+    const s = readJSON(h('state', 'jobs', `${key}.json`));
+    return s && (s.stage === 'done' || s.failed || (s.waitUntil && new Date(s.waitUntil) > new Date()));
+  };
+  if (!tr) return jobDone(today(cfg));
+  for (const [name, t] of tr) {
+    const tc = forTrack(cfg, name);
+    for (let n = 1; n <= (t.posts_per_day || 1); n++) {
+      const key = trackJobKey(cfg, tr, name, n);
+      if (jobDone(key)) continue;
+      if (!fs.existsSync(h('state', 'jobs', `${key}.json`)) && queuedFull(tc, t)) break;
+      return false;
+    }
+  }
+  return true;
 }
 
 // → 'done' | 'failed' | 'waiting'
@@ -254,6 +280,7 @@ const [cmd, arg, ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.concat(arg || []).filter(x => x.startsWith('--')).map(x => x.slice(2).split('=')));
 switch (cmd) {
   case 'daily': await daily(cfg); break;
+  case 'idle': process.exit(idle(cfg) ? 0 : 1);
   case 'comments': await manage(cfg).catch(e => console.warn('manage:', e.message)); await runComments(cfg); break;
   case 'produce': await produce(cfg, path.resolve(process.env.AGP_CWD || process.cwd(), arg), flags); break;
   case 'analyze': { const j = new Job(cfg, `analyze-${today(cfg)}`); console.log(await analyze(cfg, j)); break; }
@@ -265,5 +292,5 @@ switch (cmd) {
   }
   case 'probe-uplika': await probeUplika(cfg); break;
   case 'youtube-auth': await authorize(cfg); break;
-  default: console.log('usage: node src/run.js daily|comments|produce <spec.json> [--voice=test]|analyze|status|probe-uplika|youtube-auth');
+  default: console.log('usage: node src/run.js daily|comments|idle|produce <spec.json> [--voice=test]|analyze|status|probe-uplika|youtube-auth');
 }

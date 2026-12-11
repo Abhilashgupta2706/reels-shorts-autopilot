@@ -101,6 +101,7 @@ read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.
 | `youtube: …` / `instagram: …` in the QC errors | The style makes one video per platform (`outputs`); that platform's file failed the check | Open `work/<date>/<platform>/final.mp4` and `contact.jpg` |
 | `variants: axis "…" has no value for …` | A per-platform axis in `variants.json` has no value allowed for that platform | Add a value, or remove the `platforms` limit |
 | `unknown track` / `kind must be short or long` | A typo in `tracks:` | Check docs/TRACKS.md |
+| `enough posts already queued, not making another yet` | The track has `max_queued` posts scheduled ahead already (normal when its schedule skips days) | Raise `max_queued` or add slots; nothing is wrong |
 | A track never starts | It is `waiting` (limit or your answer), or `posts_per_day` posts already exist for today | `node src/run.js status` lists today's jobs |
 | `work files missing on this machine` | A fresh CI machine. The video is rebuilt from the saved spec. | Nothing; this is expected on Actions |
 
