@@ -1,4 +1,5 @@
 // Narration: speech.wav + words.json ([{word,start,end}] in seconds), from the first voice that works.
+//   kokoro: local, free, Apache-2.0 model, natural prosody (recommended). Same per-sentence method as piper.
 //   piper : local, free, offline. One file per sentence, word times spread by length inside each sentence.
 //   edge  : Microsoft Edge read-aloud via the edge-tts package (unofficial, can break).
 //   test  : silent placeholder at ~155 wpm. Only for dry runs; never publish it.
@@ -25,33 +26,69 @@ export async function narrate(cfg, job, script) {
 
 const sentences = s => s.match(/[^.?!]+[.?!]+["')\]]*|[^.?!]+$/g).map(x => x.trim()).filter(Boolean);
 
+// Shared by the sentence-by-sentence voices (piper, kokoro): one wav per sentence (identical sentences are spoken once and
+// reused, e.g. by the other platform's version of a video), then one speech.wav and words.json. Word times are spread over each
+// sentence by character length, which is good enough for word-by-word captions.
+//   speak(todo: [{text, out}]) writes the missing wavs · gap(sentence) = seconds of silence after it · id = what makes a cached wav stale
+async function bySentence(job, script, { id, speak, gap }) {
+  const list = sentences(script), cacheDir = path.join(path.dirname(job.dir), '.tts-cache');
+  const items = list.map((text, i) => ({ text, out: job.f(`tts_${i}.wav`), cache: path.join(cacheDir, crypto.createHash('sha1').update(`${id}\n${text}`).digest('hex') + '.wav') }));
+  const todo = items.filter(x => !fs.existsSync(x.cache));
+  if (todo.length) {
+    await speak(todo);
+    fs.mkdirSync(cacheDir, { recursive: true });
+    for (const x of todo) { if (!fs.existsSync(x.out)) throw new Error('voice wrote no audio for: ' + x.text.slice(0, 40)); fs.copyFileSync(x.out, x.cache); }
+  }
+  const parts = [], words = [], silences = new Map();
+  let t = 0;
+  for (const x of items) {
+    if (fs.existsSync(x.cache)) fs.copyFileSync(x.cache, x.out);
+    const d = await dur(x.out), g = gap(x.text);
+    const toks = x.text.split(/\s+/), lead = 0.08, usable = Math.max(0.2, d - lead - 0.12);
+    const weight = toks.map(w => w.replace(/[^\w]/g, '').length + 2), total = weight.reduce((a, b) => a + b, 0);
+    let c = t + lead;
+    toks.forEach((w, k) => { const len = usable * weight[k] / total; words.push({ word: w, start: +c.toFixed(3), end: +(c + len * 0.9).toFixed(3) }); c += len; });
+    parts.push([x.out, g]); t += d + g;
+  }
+  const rate = (await must('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', parts[0][0]])).trim();
+  for (const [, g] of parts) if (!silences.has(g)) {
+    const f = job.f(`gap_${Math.round(g * 1000)}.wav`);
+    await must('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `anullsrc=r=${rate}:cl=mono`, '-t', String(g), f]);
+    silences.set(g, f);
+  }
+  fs.writeFileSync(job.f('concat.txt'), parts.map(([f, g]) => `file '${f}'\nfile '${silences.get(g)}'`).join('\n'));
+  await must('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', job.f('concat.txt'), '-ar', '48000', '-ac', '1', job.f('speech.wav')]);
+  writeJSON(job.f('words.json'), words);
+}
+
 const VOICES = {
   async piper(cfg, job, script) {
     const model = findFile(cfg.voice.piper.model);
     if (!fs.existsSync(model)) throw new Error(`voice model missing: ${cfg.voice.piper.model} (run deploy/setup.sh)`);
-    const gap = cfg.voice.piper.sentence_gap ?? 0.18, parts = [], words = [];
-    let t = 0;
-    const list = sentences(script);
-    for (let i = 0; i < list.length; i++) {
-      const out = job.f(`tts_${i}.wav`);
-      // identical sentences (same voice model) are spoken once and reused, e.g. by the other platform's version of a video
-      const cache = path.join(path.dirname(job.dir), '.tts-cache', crypto.createHash('sha1').update(`${cfg.voice.piper.model}:${fs.statSync(model).mtimeMs}\n${list[i]}`).digest('hex') + '.wav');
-      if (fs.existsSync(cache)) fs.copyFileSync(cache, out);
-      else { await must('piper', ['--model', model, '--output_file', out], { input: list[i] }); fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.copyFileSync(out, cache); }
-      const d = await dur(out);
-      // spread the sentence's words over its audio by character length (good enough for word-by-word captions)
-      const toks = list[i].split(/\s+/), lead = 0.08, usable = Math.max(0.2, d - lead - 0.12);
-      const weight = toks.map(w => w.replace(/[^\w]/g, '').length + 2), total = weight.reduce((a, b) => a + b, 0);
-      let c = t + lead;
-      toks.forEach((w, k) => { const len = usable * weight[k] / total; words.push({ word: w, start: +c.toFixed(3), end: +(c + len * 0.9).toFixed(3) }); c += len; });
-      parts.push(out); t += d + gap;
-    }
-    const silence = job.f('gap.wav');
-    const rate = (await must('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', parts[0]])).trim();
-    await must('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `anullsrc=r=${rate}:cl=mono`, '-t', String(gap), silence]);
-    fs.writeFileSync(job.f('concat.txt'), parts.map(f => `file '${f}'\nfile '${silence}'`).join('\n'));
-    await must('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', job.f('concat.txt'), '-ar', '48000', '-ac', '1', job.f('speech.wav')]);
-    writeJSON(job.f('words.json'), words);
+    const gap = cfg.voice.piper.sentence_gap ?? 0.18;
+    await bySentence(job, script, {
+      id: `${cfg.voice.piper.model}:${fs.statSync(model).mtimeMs}`, gap: () => gap,
+      speak: async todo => { for (const x of todo) await must('piper', ['--model', model, '--output_file', x.out], { input: x.text }); },
+    });
+  },
+
+  // Kokoro-82M (Apache-2.0 model, runs locally on CPU, much more natural than Piper). Needs `pip install kokoro-onnx soundfile`
+  // and two files from the kokoro-onnx release (deploy/setup.sh downloads them).
+  async kokoro(cfg, job, script) {
+    const k = cfg.voice.kokoro || {};
+    const model = findFile(k.model || 'voices/kokoro-v1.0.onnx'), vfile = findFile(k.voices || 'voices/voices-v1.0.bin');
+    if (!fs.existsSync(model) || !fs.existsSync(vfile)) throw new Error('kokoro files missing: voices/kokoro-v1.0.onnx + voices/voices-v1.0.bin (run deploy/setup.sh)');
+    const voice = k.voice || 'am_michael', speed = k.speed ?? 0.97, lang = k.lang || 'en-us';
+    const gaps = { '.': k.sentence_gap ?? 0.30, '?': (k.sentence_gap ?? 0.30) + 0.05, '!': k.sentence_gap ?? 0.30 };
+    await bySentence(job, script, {
+      id: `kokoro:${voice}:${speed}:${lang}:${fs.statSync(model).size}`,
+      gap: sentence => gaps[sentence.trim().slice(-1)] ?? gaps['.'],
+      speak: async todo => {
+        const jobs = job.f('kokoro_jobs.json');
+        writeJSON(jobs, todo);
+        await must('python3', [p('tools/kokoro_say.py'), model, vfile, voice, String(speed), lang, jobs], { timeoutMs: 600000 });
+      },
+    });
   },
 
   async edge(cfg, job, script) {
