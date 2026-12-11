@@ -71,3 +71,22 @@ export function fullDescription(spec, extra = {}) {
   if (extra.related) d += `\n\nRelated: ${extra.related.title} → ${extra.related.url}`;
   return `${d}\n\n${tags.includes('#shorts') ? tags : tags + ' #shorts'}`;
 }
+
+// Instagram Reel text. A style may give spec.instagram = { caption, hashtags }; otherwise it's built from the spec.
+// Caption ≤ 2,200 characters (Instagram's limit); hashtags go in the first comment so the caption stays clean.
+export function instagramCaption(spec) {
+  const own = spec.instagram?.caption?.trim();
+  let c = own || [spec.title, spec.description?.trim(), spec.full_list?.trim()].filter(Boolean).join('\n\n');
+  if (c.length > 2200) c = c.slice(0, 2190).replace(/\s+\S*$/, '') + ' …';
+  return c;
+}
+export function instagramHashtags(spec, max = 15) {
+  const raw = spec.instagram?.hashtags?.length ? spec.instagram.hashtags
+    : [...(spec.hashtags || []).filter(h => !/^#shorts$/i.test(h)), ...(spec.tags || []), 'reels'];
+  const seen = new Set(), out = [];
+  for (const r of raw) {
+    const h = '#' + String(r).replace(/^#/, '').replace(/[^\p{L}\p{N}_]/gu, '');
+    if (h.length > 1 && !seen.has(h.toLowerCase())) { seen.add(h.toLowerCase()); out.push(h); }
+  }
+  return out.slice(0, max).join(' ');
+}

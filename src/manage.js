@@ -20,33 +20,48 @@ function smallThumb(cover) {
   catch { return null; }
 }
 
-// What goes to YouTube, as one readable message: title, description, tags, visibility, time.
+const NAMES = { youtube: 'YouTube', instagram: 'Instagram' };
+const where = row => Object.keys(postsOf(row)).map(p => NAMES[p] || p).join(' + ') || 'YouTube';
+
+// What goes out, as readable messages (one per platform): YouTube title / description / tags; Instagram caption and
+// the first comment (hashtags). Returns an array of message texts.
 export function detailsText(cfg, row, meta = {}) {
-  const parts = [`📋 Goes to YouTube on ${whenLocal(cfg, new Date(row.slot))} (${meta.privacy || 'public'}, Shorts)`, '', `TITLE\n${meta.title || row.title}`];
-  if (meta.description) parts.push('', `DESCRIPTION\n${meta.description}`);
-  if (meta.tags?.length) parts.push('', `TAGS\n${meta.tags.join(', ')}`);
-  return parts.join('\n');
+  const when = whenLocal(cfg, new Date(row.slot)), on = meta.platforms || Object.keys(postsOf(row));
+  const out = [];
+  if (on.includes('youtube')) {
+    const parts = [`📋 YouTube · ${when} (${meta.privacy || 'public'}, Shorts)`, '', `TITLE\n${meta.title || row.title}`];
+    if (meta.description) parts.push('', `DESCRIPTION\n${meta.description}`);
+    if (meta.tags?.length) parts.push('', `TAGS\n${meta.tags.join(', ')}`);
+    out.push(parts.join('\n'));
+  }
+  if (on.includes('instagram') && meta.instagram) {
+    const parts = [`📋 Instagram · ${when} (Reel, shared to feed)`, '', `CAPTION\n${meta.instagram.caption}`];
+    if (meta.instagram.firstComment) parts.push('', `FIRST COMMENT\n${meta.instagram.firstComment}`);
+    out.push(parts.join('\n'));
+  }
+  return out;
 }
 
-// Sent right after scheduling, in this order: the thumbnail (cover frame), the YouTube details, then the video itself
+// Sent right after scheduling, in this order: the cover frame, the details per platform, then the video itself
 // with the 🗑 / ⏩ buttons. Falls back to the contact sheet or plain text if the video can't be sent.
 // Returns true if Telegram took the message with the buttons.
 export async function announce(cfg, row, { video, file, cover, meta } = {}) {
   const { token, chat } = tg(cfg);
   if (!token || !chat) return false;
-  const text = `✅ Scheduled "${row.title}" for ${whenLocal(cfg, new Date(row.slot))}.\n\n`
-    + `🗑 Delete: removed before it goes out (nothing reaches YouTube).\n⏩ Delay: moves it by whole days, same time.\n`
-    + `Or reply "delete" or "delay 3". Your tap is applied at the next check.`;
+  const failed = Object.keys(meta?.failed || {}).map(p => NAMES[p] || p);
+  const text = `✅ Scheduled "${row.title}" on ${where(row)} for ${whenLocal(cfg, new Date(row.slot))}.\n\n`
+    + (failed.length ? `⚠️ Not scheduled on ${failed.join(' + ')}: ${Object.values(meta.failed).join(' | ').slice(0, 300)}\n\n` : '')
+    + `🗑 Delete: removed before it goes out (nothing is posted).\n⏩ Delay: moves it by whole days, same time.\n`
+    + `${Object.keys(postsOf(row)).length > 1 ? 'Both act on every platform. ' : ''}Or reply "delete" or "delay 3". Your tap is applied at the next check.`;
   const thumb = smallThumb(cover);
   if (cover && fs.existsSync(cover)) {
     const form = new FormData();
     form.append('chat_id', chat);
-    form.append('caption', `🖼 Thumbnail: "${row.title}"\n(the cover frame; on Shorts YouTube picks the frame, you can change it in the YouTube app)`);
+    form.append('caption', `🖼 Cover: "${row.title}"\n${postsOf(row).instagram ? 'Instagram uses it as the Reel cover. ' : ''}${postsOf(row).youtube ? 'On Shorts YouTube picks the frame (you can change it in the YouTube app).' : ''}`);
     form.append('photo', new Blob([fs.readFileSync(cover)], { type: 'image/png' }), path.basename(cover));
     await call(token, 'sendPhoto', null, form).catch(e => console.warn('announce cover:', e.message));
   }
-  if (meta) {
-    const d = detailsText(cfg, row, meta);
+  if (meta) for (const d of detailsText(cfg, row, meta)) {
     for (let i = 0; i < d.length; i += 3900) await call(token, 'sendMessage', { chat_id: chat, text: d.slice(i, i + 3900), disable_web_page_preview: true }).catch(e => console.warn('announce details:', e.message));
   }
   const reply_markup = { inline_keyboard: [[
@@ -91,7 +106,18 @@ export function parseCommand(u) {
   return null;
 }
 
-const usable = r => r.via === 'uplika' && r.postId && r.postId !== 'scheduled' && !r.deleted;
+// The Uplika post ids of a ledger row, per platform. Older rows only have postId (YouTube).
+export const postsOf = r => {
+  const p = r.posts || (r.postId ? { youtube: r.postId } : {});
+  return Object.fromEntries(Object.entries(p).filter(([, id]) => id && id !== 'scheduled'));
+};
+const usable = r => r.via === 'uplika' && Object.keys(postsOf(r)).length && !r.deleted;
+// Run one Uplika call per platform; all must succeed, else the error names the ones that didn't.
+async function eachPost(row, fn) {
+  const errs = [];
+  for (const [p, id] of Object.entries(postsOf(row))) await fn(id, p).catch(e => errs.push(`${NAMES[p] || p}: ${e.message}`));
+  if (errs.length) throw new Error(errs.join(' | '));
+}
 
 // Apply new Delete / Delay requests. Safe to call on every run.
 export async function manage(cfg) {
@@ -126,15 +152,15 @@ async function apply(cfg, cmd) {
   const live = new Date(row.slot) <= now;
 
   if (cmd.op === 'delete') {
-    if (live && !cmd.confirm) return say(cfg, `"${row.title}" is already live on YouTube. Reply "delete confirm" to remove it from YouTube too.`);
-    await deletePost(cfg, row.postId);
+    if (live && !cmd.confirm) return say(cfg, `"${row.title}" is already live on ${where(row)}. Reply "delete confirm" to remove it there too.`);
+    await eachPost(row, id => deletePost(cfg, id));
     ledger.update(row.date, { deleted: true, deletedAt: new Date().toISOString() });
-    return say(cfg, live ? `🗑 Removed "${row.title}" from YouTube.` : `🗑 Deleted "${row.title}". Nothing was posted for ${whenLocal(cfg, new Date(row.slot))}.`);
+    return say(cfg, live ? `🗑 Removed "${row.title}" from ${where(row)}.` : `🗑 Deleted "${row.title}" (${where(row)}). Nothing was posted for ${whenLocal(cfg, new Date(row.slot))}.`);
   }
   if (live) return say(cfg, `"${row.title}" has already gone out, so it can't be delayed.`);
   const days = Math.max(1, Math.min(365, cmd.days || 1));
   const to = new Date(new Date(row.slot).getTime() + days * DAY);
-  await reschedule(cfg, row.postId, isoLocal(cfg, to));
+  await eachPost(row, id => reschedule(cfg, id, isoLocal(cfg, to)));
   ledger.update(row.date, { slot: to.toISOString(), delayedDays: (row.delayedDays || 0) + days });
   const clash = ledger.all().find(r => r.date !== row.date && !r.deleted && new Date(r.slot).getTime() === to.getTime());
   return say(cfg, `⏩ Moved "${row.title}" to ${whenLocal(cfg, to)}.${clash ? `\nNote: "${clash.title}" is also scheduled then.` : ''}`);
