@@ -1,4 +1,4 @@
-# Runs shorts-autopilot from YOUR PRIVATE channel repo (config.yaml, themes/, queue/, state/).
+# Runs reels-shorts-autopilot from YOUR PRIVATE channel repo (config.yaml, themes/, queue/, state/).
 # Copy to .github/workflows/autopilot.yml in that private repo. It checks out the public engine next to it.
 # Budget: ~15 short check-ins a day + one ~15 min production run ≈ 900-1,000 of 2,000 free private-repo minutes/month.
 name: autopilot
@@ -17,7 +17,7 @@ concurrency: { group: autopilot, cancel-in-progress: false }
 permissions: { contents: write }
 
 env:
-  ENGINE_REPO: Abhilashgupta2706/shorts-autopilot   # the public engine
+  ENGINE_REPO: Abhilashgupta2706/reels-shorts-autopilot   # the public engine
   ENGINE_REF: main
 
 jobs:

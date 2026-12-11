@@ -1,4 +1,4 @@
-# AGENTS.md: working on the shorts-autopilot engine
+# AGENTS.md: working on the reels-shorts-autopilot engine
 
 **Any AI or person changing this repo reads this file first.** It covers what the project is, where things live,
 how to test, and the rules a change must follow. Human contributors: see also [CONTRIBUTING.md](CONTRIBUTING.md).

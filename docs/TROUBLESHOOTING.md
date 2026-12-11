@@ -127,7 +127,7 @@ read -sp "Uplika key: " UPLIKA_TOKEN && export UPLIKA_TOKEN && echo && bash run.
 | `The token '&&' is not a valid statement separator` | You're in PowerShell. Open **Ubuntu** (`wsl -d Ubuntu-24.04`). |
 | `Author identity unknown` on commit | `git config --global user.name "…"` and `user.email "…"` once |
 | `explorer.exe` opens the wrong folder | The folder doesn't exist yet. Run `ls work` to see the real name. |
-| `piper: command not found` | Activate the venv: `source ~/yt/shorts-autopilot/.venv/bin/activate` |
+| `piper: command not found` | Activate the venv: `source ~/yt/reels-shorts-autopilot/.venv/bin/activate` |
 
 ## Start over cleanly
 

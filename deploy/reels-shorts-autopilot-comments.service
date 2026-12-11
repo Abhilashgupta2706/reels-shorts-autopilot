@@ -1,5 +1,5 @@
 [Unit]
-Description=shorts-autopilot: comments and after-publish housekeeping
+Description=reels-shorts-autopilot: comments and after-publish housekeeping
 After=network-online.target
 
 [Service]

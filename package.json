@@ -1,5 +1,5 @@
 {
-  "name": "shorts-autopilot",
+  "name": "reels-shorts-autopilot",
   "version": "1.0.0",
   "description": "Self-hosted autopilot that writes, renders, reviews and schedules one code-animated YouTube Short a day, with free fallbacks for every step.",
   "type": "module",
@@ -30,7 +30,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Abhilashgupta2706/shorts-autopilot"
+    "url": "https://github.com/Abhilashgupta2706/reels-shorts-autopilot"
   },
   "keywords": [
     "youtube-shorts",

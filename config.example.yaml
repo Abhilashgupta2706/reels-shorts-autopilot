@@ -1,4 +1,4 @@
-# shorts-autopilot config. Copy to config.yaml and edit. Everything the agent does is decided here.
+# reels-shorts-autopilot config. Copy to config.yaml and edit. Everything the agent does is decided here.
 # Secrets never go in this file: they come from environment variables (see .env.example).
 
 style: styles/minimal          # HOW videos look: a style pack folder (see docs/STYLES.md). Yours can live in AGP_HOME.

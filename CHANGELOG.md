@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- Renamed from shorts-autopilot to reels-shorts-autopilot (it posts Instagram Reels too). Old GitHub links redirect; systemd units are now `reels-shorts-autopilot-*`
 - Daily loop with checkpoints: slot → analysis → spec → voice → build → render → audio → QC → review → approve → publish → post
 - Brain chain: Claude Code (waits for usage resets and resumes the same session), Gemini free tier, Ollama, manual + backup queue
 - Style packs: the engine has no look of its own; `styles/minimal` ships as a starter (docs/STYLES.md)

@@ -1,12 +1,12 @@
 <div align="center">
 
-# 🎬 shorts-autopilot
+# 🎬 reels-shorts-autopilot
 
 **A self-hosted AI agent that writes, animates, reviews and schedules one short vertical video every day, as a YouTube Short, an Instagram Reel, or both.**
 You bring the look (a style pack); it does the rest, with a free fallback for every step.
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=for-the-badge)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/Abhilashgupta2706/shorts-autopilot/ci.yml?branch=main&style=for-the-badge&label=CI)](../../actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/Abhilashgupta2706/reels-shorts-autopilot/ci.yml?branch=main&style=for-the-badge&label=CI)](../../actions/workflows/ci.yml)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=for-the-badge)](CONTRIBUTING.md)
 <br/>
 <img src="https://img.shields.io/badge/Node.js-20+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
@@ -81,7 +81,7 @@ turns the spec plus real word timings into an animated page. Set `style:` in you
 **Requirements:** Linux or macOS, Node 20+, Python 3.10+, ffmpeg.
 
 ```bash
-git clone https://github.com/Abhilashgupta2706/shorts-autopilot && cd shorts-autopilot
+git clone https://github.com/Abhilashgupta2706/reels-shorts-autopilot && cd reels-shorts-autopilot
 npm install
 pip install playwright numpy scipy && python -m playwright install chromium
 npm test   # renders examples/spec-example.json with a placeholder voice → work/test-spec-example/final.mp4
@@ -174,10 +174,10 @@ Put your settings, style and data in a separate **private** repo or folder and p
 defaults for anything you don't override.
 
 ```
-~/yt/shorts-autopilot   ← this repo (public engine)
+~/yt/reels-shorts-autopilot   ← this repo (public engine)
 ~/yt/my-channel         ← config.yaml, .env, styles/my-style/, themes/mine.json, queue/, state/   (private)
 
-AGP_HOME=~/yt/my-channel node ~/yt/shorts-autopilot/src/run.js daily
+AGP_HOME=~/yt/my-channel node ~/yt/reels-shorts-autopilot/src/run.js daily
 ```
 
 To run it on GitHub Actions from that private repo, see [deploy/github-actions](deploy/github-actions/README.md).

@@ -1,5 +1,5 @@
 [Unit]
-Description=shorts-autopilot: daily Short
+Description=reels-shorts-autopilot: daily Short
 After=network-online.target
 Wants=network-online.target
 

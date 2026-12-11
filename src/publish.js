@@ -53,7 +53,7 @@ async function viaUplika(cfg, job, meta) {
       const accountId = await accountFor(cfg, platform);
       const res = await schedulePost(cfg, {
         platform, accountId, mediaId: job.s.uplikaMedia.id, title: meta.title, description: meta.description, tags: meta.tags,
-        scheduledAt: meta.publishAtLocal, key: `shorts-autopilot-${job.date}-${platform}-${meta.publishAt}`,
+        scheduledAt: meta.publishAtLocal, key: `shorts-autopilot-${job.date}-${platform}-${meta.publishAt}`,   // key prefix kept from the old repo name so already-scheduled posts stay idempotent
         instagram: { caption: meta.instagram.caption, firstComment: meta.instagram.firstComment, coverMediaId: job.s.uplikaCover?.id,
           thumbOffsetMs: Math.round(coverTime() * 1000) },
       });

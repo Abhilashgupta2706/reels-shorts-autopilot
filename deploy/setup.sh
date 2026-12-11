@@ -36,12 +36,12 @@ if [[ "$a" =~ ^[Yy]$ ]]; then curl -fsSL https://ollama.com/install.sh | sh; oll
 
 echo "== services (daily job at 06:30 local time, comments every 3 h)"
 DIR=$(pwd); U=$(whoami); HOME_DIR=$(cd "${AGP_HOME:-$DIR}" && pwd)
-for f in deploy/shorts-autopilot-daily.service deploy/shorts-autopilot-comments.service; do
+for f in deploy/reels-shorts-autopilot-daily.service deploy/reels-shorts-autopilot-comments.service; do
   sed -e "s#__DIR__#$DIR#g" -e "s#__USER__#$U#g" -e "s#__HOME__#$HOME_DIR#g" "$f" | sudo tee /etc/systemd/system/$(basename "$f") >/dev/null
 done
-sudo cp deploy/shorts-autopilot-daily.timer deploy/shorts-autopilot-comments.timer /etc/systemd/system/
+sudo cp deploy/reels-shorts-autopilot-daily.timer deploy/reels-shorts-autopilot-comments.timer /etc/systemd/system/
 sudo timedatectl set-timezone "${TZ_NAME:-Asia/Kolkata}"   # timers run in this zone
 sudo systemctl daemon-reload
-sudo systemctl enable --now shorts-autopilot-daily.timer shorts-autopilot-comments.timer
+sudo systemctl enable --now reels-shorts-autopilot-daily.timer reels-shorts-autopilot-comments.timer
 echo "Done. Settings + data folder: $HOME_DIR (config.yaml, .env, themes/, queue/, state/)."
 echo "Test:  AGP_HOME=$HOME_DIR npm run produce -- examples/spec-example.json"
