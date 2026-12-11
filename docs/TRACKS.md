@@ -45,7 +45,7 @@ tracks:
 - **Rotation is per track.** The category rotation and the style's `variants.json` look at that track's own history, so a Reel is not
   forced to differ from yesterday's Short, only from the last Reels. Topics are avoided across all tracks, so the same title is not made twice.
 - Everything keyed by a post (🗑 / ⏩ buttons, `delete`, `delay N`, the ledger) works **per post**: deleting one Reel leaves the Short alone.
-- Ledger rows from before you added tracks count as the first track's.
+- Ledger rows from before you added tracks count as the first track's, and a job already started today under the old single-video name carries on as the first track's first post (so switching mid-day doesn't make a second video).
 - A track that doesn't post to YouTube skips the YouTube channel stats.
 - Inbox files are per post: `inbox/<date>-<track>-<n>.json` (or `.txt` with an idea).
 
