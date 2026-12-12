@@ -161,4 +161,4 @@ with a different body, for example after a job was reset and its video made agai
 still see it, the first post probably exists in Uplika (Dashboard → Scheduled): delete it there, then run the job again.
 
 ### `demand`: the topic was not picked from comments or search
-Read the job's log: `no demand topic (…)` says why. "no AI available to label comments": add `gemini` (key) or `ollama` to `brain.order`. "no usable comments": too few or only links. "weekly cap reached": expected (`demand.max_per_week`). Search found nothing: autocomplete failed or no phrase fit a category, so add `niche_terms`. See `docs/DEMAND.md`.
+Read the job's log: `no demand topic (…)` says why. "no AI available to label comments": add `gemini` (key) or `ollama` to `brain.order`. "no usable comments": too few or only links. "weekly cap reached": expected (`demand.max_per_week`). Search found nothing: every engine failed (the log lists `<engine> failed`) or no phrase fit a category, so add `niche_terms`. See `docs/DEMAND.md`.

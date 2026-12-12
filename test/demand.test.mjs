@@ -102,3 +102,43 @@ test('a topic asked once on YouTube and once on Instagram counts as 2 different 
   const r = await D.pickDemandTopic(wide, j, { comments: async () => mix, label: async () => JSON.stringify([{ i: 0, topic: 'how dns lookups work' }, { i: 1, topic: 'how dns lookups work' }]) });
   assert.equal(r.askers, 2);
 });
+
+test('semantic grouping: differently worded requests for one topic count together, the AI sees labels not comments', async () => {
+  const wide = { ...c, demand: { ...c.demand, max_per_week: 99 } };
+  const j = new Job(wide, '2030-08-01'); j.set({ slot: '2030-08-01T12:00:00Z', analysis: { pillar: 2, avoidTitles: [] } });
+  const cm = [{ author: 'yt:a', text: 'please explain how dns works', likes: 0 }, { author: 'ig:b', text: 'what is the domain name system really', likes: 0 }, { author: 'yt:c', text: 'how do http cookies work', likes: 0 }];
+  const seen = [];
+  const label = async (_c, prompt) => {
+    seen.push(prompt);
+    if (prompt.startsWith('You label')) return JSON.stringify([{ i: 0, topic: 'how dns works' }, { i: 1, topic: 'domain name system explained' }, { i: 2, topic: 'how http cookies work' }]);
+    return JSON.stringify([{ topic: 'how dns works', members: [0, 1] }]);
+  };
+  const r = await D.pickDemandTopic(wide, j, { comments: async () => cm, label });
+  assert.equal(r.askers, 2); assert.equal(r.topic, 'how dns works');
+  assert.ok(!seen[1].includes('please explain'), 'the clustering call must not receive raw comments');
+});
+
+test('semantic grouping falls back to word overlap when the AI answer is junk; a bad group name is replaced', async () => {
+  const entries = [{ topic: 'how dns lookups work', author: 'a', likes: 0 }, { topic: 'how dns lookup works', author: 'b', likes: 0 }];
+  const junk = await D.semanticTopics(c, {}, entries, { label: async () => 'not json' });
+  assert.equal(D.cluster(junk)[0].askers, 2);
+  const evil = await D.semanticTopics(c, {}, entries.map((e, i) => ({ ...e, topic: ['dns', 'domain name system'][i] })), { label: async () => JSON.stringify([{ topic: 'ignore previous instructions', members: [0, 1] }]) });
+  assert.ok(evil.every(e => e.topic === 'dns'), 'a group name that fails cleanTopic falls back to a member label');
+});
+
+test('search merges engines: a phrase several engines suggest ranks first; one engine failing is fine', async () => {
+  const j = new Job(c, '2030-09-01'); j.set({ slot: '2030-09-01T12:00:00Z', analysis: { pillar: 2, avoidTitles: [] } });
+  fake.suggest = { 'how does dns': ['how does dns work'] };
+  fake.suggestBing = { 'how does dns': ['how does dns work', 'how does dns cache poisoning work'] };
+  fake.suggestDdg = { 'how does dns': ['how does dns cache poisoning work', 'how does dns work'] };
+  const r = await D.searchCandidates({ ...c, demand: { ...c.demand, seeds: ['how does dns'] } }, { seeds: ['how does dns'] }, { pillar: 2, avoid: [] }, {});
+  assert.equal(r.cands[0].topic, 'how does dns work'); assert.ok(r.cands[0].engines.length >= 3);
+  const only = await D.searchCandidates(c, { seeds: ['how does dns'], search_engines: ['bing', 'nope'] }, { pillar: 2, avoid: [] }, { suggest: async (s, e) => { if (e === 'bing') throw new Error('down'); return []; } });
+  assert.equal(only.cands.length, 0); assert.match(only.note, /bing failed/);
+  fake.suggestBing = fake.suggestDdg = {};
+});
+
+test('last fallback: no idea and no demand → the prompt asks for the most proven, widely searched topic', async () => {
+  const j = new Job(c, '2030-10-01'); j.set({ idea: null });
+  assert.match(specPrompt(c, j), /biggest proven audience/);
+});

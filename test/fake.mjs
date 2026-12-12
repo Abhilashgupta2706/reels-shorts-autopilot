@@ -17,6 +17,8 @@ globalThis.fetch = async (url, opts = {}) => {
   calls.push({ method: opts.method || 'GET', url, body, headers: opts.headers || {} });
   for (const [frag, code] of Object.entries(fake.status)) if (url.includes(frag)) return json({ error: 'forced' }, code);
   if (/\/posts\/[^/]+\/replies/.test(url)) return json(fake.replies || { replies: [] }, fake.repliesStatus || 200);
+  if (url.includes('api.bing.com/osjson')) { const q = new URL(url).searchParams.get('query'); return json([q, fake.suggestBing?.[q] || []]); }
+  if (url.includes('duckduckgo.com/ac')) { const q = new URL(url).searchParams.get('q'); return json((fake.suggestDdg?.[q] || []).map(phrase => ({ phrase }))); }
   if (url.includes('suggestqueries.google.com')) { const q = new URL(url).searchParams.get('q'); return json([q, fake.suggest[q] || []]); }
   if (url.includes('api.telegram.org')) {
     if (url.endsWith('/getUpdates')) return json({ ok: true, result: body?.offset ? [] : fake.updates });
