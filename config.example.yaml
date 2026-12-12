@@ -134,13 +134,14 @@ demand:                        # topics from the audience: viewer comments first
   youtube_comments: true       # YouTube Shorts + long videos (needs YOUTUBE_API_KEY or OAuth)
   instagram_comments: false    # Reels, read through Uplika GET /posts/{id}/replies (needs UPLIKA_TOKEN; the Instagram connection must allow comments)
   # own_handles: []            # your own Instagram handles / ids, so your own comments are ignored
-  search: true                 # else use YouTube search autocomplete
+  search: true                 # else what people search: autocomplete of search_engines, re-read every run
+  search_engines: [youtube, google, bing, duckduckgo]
   opener: true                 # comment-based videos may thank viewers ("you asked about …"); search-based ones never do
   days_back: 30                # only comments on videos from the last N days
   videos_back: 15              # newest N uploads to read comments from
   max_comments: 150
   prefixes: [how does, why does, how do]   # search seeds = prefix + a keyword of today's category (max_requests per run)
-  max_requests: 15
+  max_requests: 12             # seeds per run (each is asked of every engine)
   # seeds: []                  # or give the exact search seeds yourself
   # niche_terms: []            # extra whole words that count as on-niche besides each category's keywords
   # block_terms: []            # a topic containing any of these is dropped

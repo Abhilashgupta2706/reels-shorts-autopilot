@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- `demand:` grouping and search: comment labels are grouped by meaning by the AI (labels only, never raw comments; word-overlap fallback with plurals folded) so differently worded requests count together, and the search step now reads autocomplete from YouTube, Google, Bing and DuckDuckGo (`search_engines`) and ranks phrases several engines agree on. With no comment or search topic, the writer is asked for the topic with the biggest proven audience. A one-word topic only matches the same word
+
 - Audience-driven topics (`demand:` in config, off by default, `docs/DEMAND.md`): when you gave no idea, the topic can come from viewer comments (YouTube; an AI turns them into short labels, a topic needs `min_askers` different people, the script may open with "you asked about …") or else from YouTube search autocomplete filtered to your categories. Capped at `max_per_week` and one a day; comments are never shown to the writer, only a checked label; already-covered topics are skipped; Instagram Reels' comments can be read too (`demand.instagram_comments`, Uplika `GET /posts/{id}/replies`); the owner is told on Telegram which topic was chosen and why
 
 - Long videos (`kind: long` tracks): rendered at 1920x1080 end to end. A video over 3,000 frames (about 100 s) is rendered and encoded in chunks of 1,800 frames: each chunk becomes a small segment mp4 and its JPEG frames are deleted at once (a 10 min video is 18,000 frames, several GB), and the segments are joined without re-encoding; a finished segment is skipped on a re-run. `encode_video.sh` takes an optional start frame and frame count for this. Shorts and Reels (under 3,000 frames) render exactly as before
