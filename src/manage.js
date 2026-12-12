@@ -49,11 +49,19 @@ export async function announce(cfg, row, { video, file, cover, meta, extra = [] 
   const { token, chat } = tg(cfg);
   if (!token || !chat) return false;
   const failed = Object.keys(meta?.failed || {}).map(p => NAMES[p] || p);
-  const text = `✅ Scheduled "${row.title}" on ${where(row)} for ${whenLocal(cfg, new Date(row.slot))}.\n\n`
+  let text = `✅ Scheduled "${row.title}" on ${where(row)} for ${whenLocal(cfg, new Date(row.slot))}.\n\n`
     + (failed.length ? `⚠️ Not scheduled on ${failed.join(' + ')}: ${Object.values(meta.failed).join(' | ').slice(0, 300)}\n\n` : '')
     + `🗑 Delete: removed before it goes out (nothing is posted).\n⏩ Delay: moves it by whole days, same time.\n`
     + `${Object.keys(postsOf(row)).length > 1 ? 'Both act on every platform. ' : ''}Or reply "delete" or "delay 3". Your tap is applied at the next check.`;
   const thumb = smallThumb(cover);
+  const fits = f => f && fs.existsSync(f) && fs.statSync(f).size < 49e6;   // Telegram bot upload limit is 50 MB
+  // A video too big for Telegram: with AGP_WATCH_LINK=1 on GitHub Actions, say where to watch it (this run's page; the workflow
+  // attaches the file as an artifact at the end of the run, so the download appears a few minutes after this message).
+  const runUrl = process.env.AGP_WATCH_LINK === '1' && process.env.GITHUB_RUN_ID && process.env.GITHUB_REPOSITORY
+    ? `${process.env.GITHUB_SERVER_URL || 'https://github.com'}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : '';
+  const watch = runUrl && video && !fits(video)
+    ? `\n\n▶️ Too big for Telegram. Watch it: ${runUrl}\nOpen it, wait until the run shows finished (a few minutes), then download the video under "Artifacts" at the bottom (GitHub login needed).` : '';
+  text += watch;
   if (cover && fs.existsSync(cover)) {
     const form = new FormData();
     form.append('chat_id', chat);
@@ -79,7 +87,6 @@ export async function announce(cfg, row, { video, file, cover, meta, extra = [] 
     { text: '⏩ +1 day', callback_data: `dly1:${row.date}` },
     { text: '⏩ +2 days', callback_data: `dly2:${row.date}` },
   ]] };
-  const fits = f => f && fs.existsSync(f) && fs.statSync(f).size < 49e6;   // Telegram bot upload limit is 50 MB
   try {
     if (fits(video)) {
       const form = new FormData();

@@ -113,3 +113,7 @@ Run these from your private repo folder. `you/my-channel` is your private repo.
 ## Deleting a scheduled post from a command line
 
 `node src/run.js delete <job name>` (for example `2026-12-12-long-1`) does what the Telegram 🗑 button does for that one job: it deletes the post on every platform in Uplika and marks the ledger row deleted. It refuses a post that is already live (use `delete confirm` in Telegram for that). Needs `UPLIKA_TOKEN`; the confirmation goes to Telegram. In a private channel repo's workflow this can be run as a manual dispatch.
+
+## Link to a video too big for Telegram
+
+Telegram bots can send files up to 50 MB only, so a long video arrives as a contact sheet. With the environment variable `AGP_WATCH_LINK=1` on GitHub Actions, the "✅ Scheduled" message of such a video also says where to watch it: this run's page (`.../actions/runs/<id>`). A workflow step has to attach the file as an artifact for the download to exist; the private repo's workflow does that. The link needs a GitHub login with access to the repo, so it stays private. Off by default.
