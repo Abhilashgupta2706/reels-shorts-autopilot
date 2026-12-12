@@ -109,3 +109,7 @@ Run these from your private repo folder. `you/my-channel` is your private repo.
 - **Shorts thumbnails:** schedulers can't set a custom thumbnail on a Short. YouTube picks a frame, so styles
   put a strong frame early (`cover_time`). You can pick a frame in the YouTube app afterwards. Instagram Reels do get
   the cover image.
+
+## Deleting a scheduled post from a command line
+
+`node src/run.js delete <job name>` (for example `2026-12-12-long-1`) does what the Telegram 🗑 button does for that one job: it deletes the post on every platform in Uplika and marks the ledger row deleted. It refuses a post that is already live (use `delete confirm` in Telegram for that). Needs `UPLIKA_TOKEN`; the confirmation goes to Telegram. In a private channel repo's workflow this can be run as a manual dispatch.
