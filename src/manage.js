@@ -214,6 +214,21 @@ export const deleteJob = (cfg, date) => {
   return apply(cfg, { op: 'delete', code: codeOf(hits[0], rows) });
 };
 
+// Tap-to-send shortcuts. An inline 🗑 button only tells the bot, and the bot can't answer until its next run, so a tap looks like
+// nothing happened. A reply-keyboard button instead sends its own text into the chat as your message ("delete K7B4"), so you see
+// at once that the command was sent; the bot answers when it next runs. One keyboard per chat, rebuilt from the upcoming posts
+// (delete / delay 1 day per post, plus list); with nothing upcoming the keyboard is removed.
+export async function shortcuts(cfg, rows = ledger.all()) {
+  const { token, chat } = tg(cfg);
+  if (!token || !chat) return;
+  const up = live(rows).filter(r => usable(r) && new Date(r.slot) > Date.now()).sort((a, b) => new Date(a.slot) - new Date(b.slot)).slice(0, 6);
+  const reply_markup = up.length
+    ? { keyboard: [...up.map(r => [{ text: `delete ${codeOf(r, rows)}` }, { text: `delay ${codeOf(r, rows)} 1` }]), [{ text: 'list' }]], resize_keyboard: true, is_persistent: true }
+    : { remove_keyboard: true };
+  const text = up.length ? `⌨️ Shortcuts: tapping a button below sends that command as your message. Applied at the next check, then I reply.\n\n${listText(cfg, rows)}` : '⌨️ Nothing upcoming, shortcuts removed.';
+  await call(token, 'sendMessage', { chat_id: chat, text, reply_markup }).catch(e => console.warn('shortcuts:', e.message));
+}
+
 // `node src/run.js list`: the upcoming posts with their IDs, each checked against Uplika (does the post still exist there?), sent to Telegram.
 export async function listJob(cfg) {
   const rows = ledger.all();
@@ -227,6 +242,7 @@ export async function listJob(cfg) {
   }
   console.log(text);
   await say(cfg, text);
+  await shortcuts(cfg, rows);
 }
 
 const refuse = (cfg, why) => say(cfg, `🛑 ${why} Nothing was changed.\n\n${listText(cfg)}\n\nType "delete <ID>" or "delay <ID> 3" with an ID from this list.`);
@@ -247,7 +263,8 @@ async function apply(cfg, cmd) {
     if (isLive && !cmd.confirm) return say(cfg, `${label} is already live on ${where(row)}. Reply "delete ${id} confirm" to remove it there too.`);
     await eachPost(row, pid => deletePost(cfg, pid));
     patch({ deleted: true, deletedAt: new Date().toISOString() });
-    return say(cfg, isLive ? `🗑 Removed ${label} from ${where(row)}.` : `🗑 Deleted ${label} on ${where(row)}. Nothing will be posted for ${whenLocal(cfg, new Date(row.slot))}.`);
+    await say(cfg, isLive ? `🗑 Removed ${label} from ${where(row)}.` : `🗑 Deleted ${label} on ${where(row)}. Nothing will be posted for ${whenLocal(cfg, new Date(row.slot))}.`);
+    return shortcuts(cfg);
   }
   if (isLive) return say(cfg, `${label} has already gone out, so it can't be delayed.`);
   const days = Math.max(1, Math.min(365, cmd.days || 1));
