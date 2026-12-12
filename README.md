@@ -31,7 +31,8 @@ Every morning, without you:
 6. **Checks the result:** loudness, black or frozen frames, metadata limits, and a vision model reviewing a 12-frame contact sheet.
 7. **Asks you on Telegram** (✅ Schedule / ⏭ Skip), or schedules straight away if you prefer, and then sends
    **🗑 Delete / ⏩ Delay** buttons until it goes out. It adds the video to the right playlist.
-8. **Handles comments** every 3 hours: drafts or posts answers to real questions.
+8. **Optional: picks topics from the audience** (`demand:`): comments, else search autocomplete, capped (see `docs/DEMAND.md`).
+9. **Handles comments** every 3 hours: drafts or posts answers to real questions.
 
 Want a say? Send the bot `idea: how DNS works` and that day's video is about your topic.
 

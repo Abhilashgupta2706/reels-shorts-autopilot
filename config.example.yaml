@@ -126,6 +126,25 @@ comments:
   max_replies_per_run: 20
   questions: draft             # auto = brain replies · draft = send the draft to you · off
 
+demand:                        # topics from the audience: viewer comments first, then YouTube search autocomplete (docs/DEMAND.md)
+  enabled: false               # off by default; your own idea (Telegram "idea:", inbox/next.txt) always wins
+  max_per_week: 3              # at most this many audience-driven videos a rolling week (and one a day), so the channel keeps its own plan
+  min_askers: 2                # a comment topic needs this many DIFFERENT people asking
+  comments: true               # read comments (needs an AI in brain.order: gemini or ollama labels them)
+  youtube_comments: true       # YouTube Shorts + long videos (needs YOUTUBE_API_KEY or OAuth)
+  instagram_comments: false    # Reels, read through Uplika GET /posts/{id}/replies (needs UPLIKA_TOKEN; the Instagram connection must allow comments)
+  # own_handles: []            # your own Instagram handles / ids, so your own comments are ignored
+  search: true                 # else use YouTube search autocomplete
+  opener: true                 # comment-based videos may thank viewers ("you asked about …"); search-based ones never do
+  days_back: 30                # only comments on videos from the last N days
+  videos_back: 15              # newest N uploads to read comments from
+  max_comments: 150
+  prefixes: [how does, why does, how do]   # search seeds = prefix + a keyword of today's category (max_requests per run)
+  max_requests: 15
+  # seeds: []                  # or give the exact search seeds yourself
+  # niche_terms: []            # extra whole words that count as on-niche besides each category's keywords
+  # block_terms: []            # a topic containing any of these is dropped
+
 analysis:
   recent_videos: 30
   min_videos_per_pillar: 3

@@ -23,6 +23,19 @@ async function api(cfg, method, route, body, headers = {}) {
 
 const list = x => (Array.isArray(x) ? x : x?.data || x?.items || x?.accounts || x?.results || []);
 
+// Comments under a post (Instagram Reels; also works for the other channels). GET /posts/{id}/replies: the success body is not in
+// Uplika's OpenAPI, so the parser accepts the usual shapes ({replies|comments|data|items:[…]} or a bare array).
+export async function replies(cfg, postId, accountId) {
+  const r = await api(cfg, 'GET', `/posts/${encodeURIComponent(postId)}/replies${accountId ? `?accountId=${encodeURIComponent(accountId)}` : ''}`);
+  const arr = Array.isArray(r) ? r : r?.replies || r?.comments || r?.thread?.replies || r?.data || r?.items || [];
+  return (Array.isArray(arr) ? arr : []).map(x => ({
+    id: x.id || x.replyId || null,
+    text: String(x.text ?? x.content ?? x.message ?? x.body ?? ''),
+    author: String(x.authorId ?? x.author?.id ?? x.userId ?? x.username ?? x.author?.username ?? x.author?.handle ?? x.handle ?? x.from?.id ?? x.from?.username ?? ''),
+    likes: Number(x.likes ?? x.likeCount ?? x.like_count ?? 0) || 0,
+  }));
+}
+
 export async function accounts(cfg) { return list(await api(cfg, 'GET', '/accounts')); }
 
 export const PLATFORMS = { youtube: 'YouTube', instagram: 'Instagram' };

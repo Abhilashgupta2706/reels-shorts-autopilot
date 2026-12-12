@@ -35,6 +35,7 @@ A channel's look, settings and data live in the owner's own private folder or re
 | `src/manage.js` | after scheduling: the `✅ Scheduled` message with 🗑 Delete / ⏩ delay, and applying those later (`telegram-seen.json`) |
 | `src/uplika.js`, `src/publish.js` | Uplika REST (presign → upload → complete → post with `scheduledAt`; PATCH to move, DELETE to remove), one post per platform in `publish.platforms` (YouTube, Instagram); adapter chain Uplika → YouTube API → Telegram hand-off |
 | `src/notify.js` | Telegram messages (returns whether it was delivered) + optional Firestore mirror |
+| `src/demand.js` | audience-driven topic (comments → labels → clusters, search autocomplete), caps, safety filters; called from `brain.js` `ownerInput` |
 | `src/comments.js`, `src/analyze.js`, `src/youtube.js` | comments job, category ranking, YouTube API |
 | `engine/` | Python/shell: frame capture, captions, keyword marks, SFX, beat, mix, metadata |
 | `styles/minimal/` | the only bundled style (a plain starter) |
