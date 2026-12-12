@@ -58,6 +58,7 @@ export async function build(ctx) {
   // ctx.job.f(name)           path inside this video's work folder · ctx.job.note(msg)
   // ctx.engine.must/sh/run    helpers to run commands / engine scripts
   return { html, DURATION, cues, sceneStarts, custom: false, files: [] };
+  // optional, for long videos: chapters: [{ t: 0, title: 'Intro' }, { t: 62.4, title: '…' }], thumbnail: true
 }
 ```
 
@@ -65,6 +66,16 @@ export async function build(ctx) {
 `window.DURATION` (seconds), `window.renderFrame(t)` (draw the frame at time `t`, deterministic: same `t`,
 same picture), and `window.rendererReady` (a Promise that resolves when fonts and assets are loaded).
 The engine opens the page with `?capture=1`, calls `renderFrame` for every frame and encodes the result.
+
+**Optional: chapters and thumbnail (long videos).** `build()` may also return `chapters: [{ t, title }]` (seconds from the start): the YouTube
+description gets a `Chapters:` list (first at 0:00, at least three, each at least 10 s apart: shorter ones are dropped). And `thumbnail: true`: the page
+must then define `window.renderThumb()` that draws the thumbnail on the canvas and returns `canvas.toDataURL('image/png')` (1920x1080 is fine, the engine
+scales it to 1280x720 JPEG, under 2 MB). `render_frames.py <page> --thumb out.png` is what the engine runs. The thumbnail is sent on Telegram, kept in
+`state/thumbnails/`, and the comments job sets it on the video once it is live (`thumbnails.set`; needs the YouTube OAuth token and, on YouTube's side,
+a verified channel). A page without `renderThumb()` and `thumbnail: true` is an error.
+
+**Long renders** (over 3,000 frames) are rendered and encoded in chunks (see docs/TRACKS.md); an `engine/encode_video.sh` override of your own must accept
+`<frames_dir> <out.mp4> [fps] [start_number] [frame_count]`.
 
 **Cues** feed `engine/sfx_engine.py`: `[{ "t": 3.2, "type": "pop", "gain": 0.4 }, …]`; see the cue list at
 the top of that file. **sceneStarts** let the background beat land its downbeats on your cuts.

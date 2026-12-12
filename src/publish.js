@@ -107,7 +107,7 @@ export function postMeta(cfg, job) {
   const spec = job.s.spec;
   return {
     title: spec.title, tags: spec.tags, publishAt: new Date(job.s.slot).toISOString(), publishAtLocal: job.s.slotIso,
-    description: fullDescription(spec, { related: job.s.analysis?.related, shorts: videoOf(cfg).shorts_tag }), privacy: cfg.publish.privacy || 'public', platforms: platforms(cfg),
+    description: fullDescription(spec, { related: job.s.analysis?.related, shorts: videoOf(cfg).shorts_tag, chapters: job.s.build?.chapters }), privacy: cfg.publish.privacy || 'public', platforms: platforms(cfg),
     instagram: { caption: instagramCaption(spec), firstComment: cfg.publish.instagram?.hashtags_in_first_comment === false ? '' : instagramHashtags(spec) },
   };
 }

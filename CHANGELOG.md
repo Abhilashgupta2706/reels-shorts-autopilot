@@ -2,6 +2,10 @@
 
 ## 0.1.0 (unreleased)
 
+- Long videos (`kind: long` tracks): rendered at 1920x1080 end to end. A video over 3,000 frames (about 100 s) is rendered and encoded in chunks of 1,800 frames: each chunk becomes a small segment mp4 and its JPEG frames are deleted at once (a 10 min video is 18,000 frames, several GB), and the segments are joined without re-encoding; a finished segment is skipped on a re-run. `encode_video.sh` takes an optional start frame and frame count for this. Shorts and Reels (under 3,000 frames) render exactly as before
+- A style can draw its own thumbnail: `build()` returns `thumbnail: true` and its page exposes `window.renderThumb()`; the engine makes `thumbnail.jpg` (1280x720, under 2 MB) with `render_frames.py <page> --thumb out.png`, sends it on Telegram instead of the cover, keeps a copy in `state/thumbnails/` and the comments job sets it on the video (`thumbnails.set`) once it is live. If YouTube refuses (custom thumbnails need a verified channel) the run notes it and you set the image by hand
+- A style can return `chapters: [{ t, title }]` from `build()`: the YouTube description gets a `Chapters:` list (first at 0:00, at least three, each at least 10 s; shorter ones are dropped)
+
 - Word timings (piper/kokoro): inside each sentence the words are now timed against the real audio, not just by length: the speech start and end come from the leading/trailing silence, and a word ending in , ; : is matched to the actual pause in the sentence (`src/align.js`, `ffmpeg silencedetect`), so word-by-word captions no longer drift across a pause. Still an estimate (the voices give no timestamps), typically within about 0.1 s
 - `node src/run.js produce <spec> --track=<name>` renders with that track's style, theme and platforms (the daily job already did)
 - Uplika: the idempotency key now includes a hash of the video and text, and a 422 `idempotency_key_reused` is retried once with a fresh key, so a re-made video for the same day and slot is scheduled instead of failing; Telegram sends retry twice on a dropped connection

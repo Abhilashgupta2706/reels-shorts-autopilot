@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { must, sh, p, findFile, readJSON, writeJSON, ledger } from './lib.js';
+import { must, sh, p, h, findFile, readJSON, writeJSON, ledger } from './lib.js';
 import { scriptOf } from './spec.js';
 import { narrate } from './voice.js';
 import { loadStyle } from './style.js';
@@ -65,18 +65,42 @@ export async function stageBuild(cfg, job, { useCustom = true } = {}) {
     throw new Error(`renderer page failed: ${(info.stderr || info.stdout).trim().slice(-600)}`);
   }
   return { DURATION: out.DURATION, sceneStarts: out.sceneStarts || [], accent, custom: !!out.custom, html: path.basename(out.html),
-    files: (out.files || []).map(f => path.basename(f)), frames: Number(info.stdout.match(/=(\d+)\s*$/m)?.[1] || 0) };
+    files: (out.files || []).map(f => path.basename(f)), frames: Number(info.stdout.match(/=(\d+)\s*$/m)?.[1] || 0),
+    ...(out.chapters?.length ? { chapters: out.chapters.map(c => ({ t: +Number(c.t).toFixed(2), title: String(c.title) })) } : {}), ...(out.thumbnail ? { thumbnail: true } : {}) };
 }
 
 // ---------- frames (resumable: existing frames are skipped) ----------
+// A long video (more than SEGMENT_FRAMES frames, i.e. about 100 s) is rendered and encoded in chunks: each chunk's frames become one small
+// segment mp4 and are deleted at once (a 10 min video is 18,000 frames, several GB of JPEGs), and the segments are joined without re-encoding.
+// A finished segment is skipped on a re-run, so a crash or a timeout resumes at the chunk it stopped in.
+const SEGMENT_FRAMES = 3000, SEGMENT_CHUNK = 1800;
 export async function stageRender(cfg, job) {
-  const style = await loadStyle(cfg), total = job.s.build.frames, chunk = 600;
+  const style = await loadStyle(cfg), total = job.s.build.frames;
   const workers = String(Math.max(1, Math.min(4, os.cpus().length)));
-  for (let a = 0; a < total; a += chunk) {
-    await run(style, 'render', [job.f(job.s.build.html), job.f('frames'), String(a), String(Math.min(total, a + chunk)), '--workers', workers], { timeoutMs: 40 * 60000 });
-    job.note(`frames ${Math.min(total, a + chunk)}/${total}`);
+  const html = job.f(job.s.build.html), frames = job.f('frames');
+  if (total <= SEGMENT_FRAMES) {
+    const chunk = 600;
+    for (let a = 0; a < total; a += chunk) {
+      await run(style, 'render', [html, frames, String(a), String(Math.min(total, a + chunk)), '--workers', workers], { timeoutMs: 40 * 60000 });
+      job.note(`frames ${Math.min(total, a + chunk)}/${total}`);
+    }
+    await run(style, 'encode', [frames, job.f('silent.mp4')]);
+    return;
   }
-  await run(style, 'encode', [job.f('frames'), job.f('silent.mp4')]);
+  const segs = [];
+  for (let a = 0, k = 0; a < total; a += SEGMENT_CHUNK, k++) {
+    const b = Math.min(total, a + SEGMENT_CHUNK), seg = job.f(`seg_${String(k).padStart(3, '0')}.mp4`);
+    segs.push(seg);
+    if (fs.existsSync(seg)) continue;
+    await run(style, 'render', [html, frames, String(a), String(b), '--workers', workers], { timeoutMs: 40 * 60000 });
+    await run(style, 'encode', [frames, seg + '.part.mp4', '30', String(a), String(b - a)]);
+    fs.renameSync(seg + '.part.mp4', seg);
+    fs.rmSync(frames, { recursive: true, force: true });
+    job.note(`frames ${b}/${total}`);
+  }
+  fs.writeFileSync(job.f('segments.txt'), segs.map(s => `file '${s.replace(/'/g, "'\\''")}'`).join('\n') + '\n');
+  await must('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', job.f('segments.txt'), '-c', 'copy', '-movflags', '+faststart', job.f('silent.mp4')]);
+  for (const s of segs) fs.rmSync(s, { force: true });
 }
 
 // ---------- effects + beat + mix + cover ----------
@@ -87,8 +111,21 @@ export async function stageAudio(cfg, job) {
   await run(style, 'mix', [job.f('silent.mp4'), job.f('speech.wav'), job.f('sfx.wav'), job.f('bed.wav'), job.f('final.mp4'), spec.title],
     { env: { BRAND_NAME: T.name || cfg.channel.name || '', BRAND_URL: T.url || '' } });
   await must('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(style.meta.cover_time ?? 1.6), '-i', job.f('final.mp4'), '-frames:v', '1', job.f('cover.png')]);
+  if (job.s.build.thumbnail) await makeThumbnail(style, job);
   fs.rmSync(job.f('frames'), { recursive: true, force: true });   // keep the disk small
   // source archive: proof the video is yours if someone re-uploads it
   const keep = ['script_marked.txt', 'script.txt', 'words.json', 'captions.json', 'cues.json', 'hl.json', 'spec.json', job.s.build.html, ...(job.s.build.files || [])];
   await sh('zip', ['-qj', job.f('source.zip'), ...keep.map(f => job.f(f)).filter(fs.existsSync)]);
+}
+
+// A style that draws its own thumbnail (build() returns thumbnail: true, the page has window.renderThumb()) gets a 1280x720 JPEG under 2 MB.
+// A copy is kept in state/thumbnails/ because work/ does not survive between GitHub Actions runs: the comments job sets it on the video once it is live.
+async function makeThumbnail(style, job) {
+  const png = job.f('thumbnail.png'), jpg = job.f('thumbnail.jpg');
+  await run(style, 'render', [job.f(job.s.build.html), '--thumb', png], { timeoutMs: 120000 });
+  await must('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, '-vf', 'scale=1280:720:flags=lanczos', '-q:v', '3', jpg]);
+  if (fs.statSync(jpg).size > 2e6) throw new Error('thumbnail is over 2 MB (YouTube limit)');
+  const keep = path.join(h('state', 'thumbnails'), `${job.date}.jpg`);
+  fs.mkdirSync(path.dirname(keep), { recursive: true }); fs.copyFileSync(jpg, keep);
+  job.set({ thumbnailFile: path.relative(h('.'), keep) });
 }

@@ -57,8 +57,10 @@ export async function announce(cfg, row, { video, file, cover, meta, extra = [] 
   if (cover && fs.existsSync(cover)) {
     const form = new FormData();
     form.append('chat_id', chat);
-    form.append('caption', `🖼 Cover: "${row.title}"\n${postsOf(row).instagram ? 'Instagram uses it as the Reel cover. ' : ''}${postsOf(row).youtube ? 'On Shorts YouTube picks the frame (you can change it in the YouTube app).' : ''}`);
-    form.append('photo', new Blob([fs.readFileSync(cover)], { type: 'image/png' }), path.basename(cover));
+    const isThumb = /thumbnail\.jpg$/.test(cover);
+    form.append('caption', isThumb ? `🖼 Thumbnail: "${row.title}"\nThe engine sets it on the video once it is live. If YouTube refuses (custom thumbnails need a verified channel), upload this image in YouTube Studio.`
+      : `🖼 Cover: "${row.title}"\n${postsOf(row).instagram ? 'Instagram uses it as the Reel cover. ' : ''}${postsOf(row).youtube ? 'On Shorts YouTube picks the frame (you can change it in the YouTube app).' : ''}`);
+    form.append('photo', new Blob([fs.readFileSync(cover)], { type: isThumb ? 'image/jpeg' : 'image/png' }), path.basename(cover));
     await call(token, 'sendPhoto', null, form).catch(e => console.warn('announce cover:', e.message));
   }
   if (meta) for (const d of detailsText(cfg, row, meta)) {
