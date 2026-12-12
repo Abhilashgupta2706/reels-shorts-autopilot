@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Telegram shortcuts keyboard (`shortcuts()` in manage.js): `delete <ID>` / `delay <ID> 1` / `list` buttons per upcoming post that send the command as the owner's own message, so a tap is visibly received before the next run answers it. Rebuilt after each schedule, delete and `list`
+
 - Telegram 🗑 / ⏩ act by a short unique ID per scheduled post (`codeOf`, stored as `code` in the ledger, shown in every message about the post, `list` command and `node src/run.js list` with an Uplika existence check). Buttons carry the ID; typed `delete <ID>` / `delay <ID> N` need it; a bare `delete`, an unknown ID or an old job-name button is refused with the list of IDs. Fixes a real mix-up: job names are reused when a video is re-made and a bare `delete` hit "the next upcoming post", so a typed delete removed a different video than the one tapped. The manage step now logs the updates it receives and how it reads each
 
 - `demand:` grouping and search: comment labels are grouped by meaning by the AI (labels only, never raw comments; word-overlap fallback with plurals folded) so differently worded requests count together, and the search step now reads autocomplete from YouTube, Google, Bing and DuckDuckGo (`search_engines`) and ranks phrases several engines agree on. With no comment or search topic, the writer is asked for the topic with the biggest proven audience. A one-word topic only matches the same word

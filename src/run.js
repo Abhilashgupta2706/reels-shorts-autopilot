@@ -22,7 +22,7 @@ import { qc } from './qc.js';
 import { publish, probeUplika, prepareUplika, postMeta } from './publish.js';
 import { uplikaKey } from './uplika.js';
 import { ask, decision, say, telegramReady } from './approve.js';
-import { manage, announce, deleteJob, listJob, codeOf } from './manage.js';
+import { manage, announce, deleteJob, listJob, shortcuts, codeOf } from './manage.js';
 import { runComments, housekeeping } from './comments.js';
 import { tell, mirror } from './notify.js';
 import { authorize } from './youtube.js';
@@ -121,7 +121,7 @@ async function step(cfg, job) {
       const meta = { ...postMeta(cfg, job), failed: res.failed };
       const outs = outputsOf(cfg, style()), main = view(job, outs?.[0]), cov = view(job, outputFor(outs, 'instagram'));
       const extra = (outs || []).slice(1).map(pf => ({ file: view(job, pf).f('final.mp4'), label: pf }));
-      if (res.via === 'uplika' && await announce(cfg, row, { video: main.f('final.mp4'), cover: fs.existsSync(main.f('thumbnail.jpg')) ? main.f('thumbnail.jpg') : cov.f('cover.png'), file: main.f('contact.jpg'), meta, extra })) return job.done('publish', { publish: res });
+      if (res.via === 'uplika' && await announce(cfg, row, { video: main.f('final.mp4'), cover: fs.existsSync(main.f('thumbnail.jpg')) ? main.f('thumbnail.jpg') : cov.f('cover.png'), file: main.f('contact.jpg'), meta, extra }) && (await shortcuts(cfg).catch(() => {}), true)) return job.done('publish', { publish: res });
       if (!res.manual) await tell(cfg, `✅ Scheduled "${s.spec.title}" for ${s.slotIso} via ${res.via} (brain: ${s.brain}).\nCancel before then if you don't like it.${s.qc?.warnings?.length ? `\nQC notes: ${s.qc.warnings.join('; ')}` : ''}`, { file: main.f('contact.jpg') });
       return job.done('publish', { publish: res });
     }

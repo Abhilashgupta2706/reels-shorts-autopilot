@@ -183,3 +183,16 @@ test('listJob: IDs listed, each post checked in Uplika, sent to Telegram', async
   const t = said(), [a, b] = ledger.all();
   assert.ok(t.includes(a.code) && t.includes(b.code)); assert.match(t, /Uplika check/);
 });
+
+test('shortcuts: a reply keyboard per upcoming post (delete / delay 1) so a tap sends the command as a visible message; removed when nothing is upcoming', async () => {
+  keys(); reset([row('2030-01-01', 5), row('2030-01-02', -9)]);
+  const { shortcuts } = await import('../src/manage.js');
+  await shortcuts(cfg());
+  const m = calls.filter(c => c.url.endsWith('/sendMessage')).at(-1).body.reply_markup;
+  const a = ledger.all()[0];
+  assert.deepEqual(m.keyboard[0].map(b => b.text), [`delete ${a.code}`, `delay ${a.code} 1`]);
+  assert.deepEqual(m.keyboard.at(-1), [{ text: 'list' }]); assert.equal(m.keyboard.length, 2);
+  for (const b of m.keyboard.flat()) assert.ok(b.text === 'list' || parseCommand(msg(b.text, 1)).code === a.code, b.text);
+  reset([row('2030-01-02', -9)]); await shortcuts(cfg());
+  assert.deepEqual(calls.filter(c => c.url.endsWith('/sendMessage')).at(-1).body.reply_markup, { remove_keyboard: true });
+});
