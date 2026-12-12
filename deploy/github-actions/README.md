@@ -77,7 +77,7 @@ GitHub runs schedules "best effort": runs can start late or be dropped, most oft
 it. If a day is missed, start a run by hand (**Actions → autopilot → Run workflow**).
 
 A check-in normally skips itself once the day's video is done or waiting. If Telegram has a tap or reply the engine
-hasn't seen yet (✅ ⏭ 🗑 ⏩, `delete`, `delay 3`), it runs anyway, so your answer is applied within the hour.
+hasn't seen yet (✅ ⏭ 🗑 ⏩, `delete <ID>`, `delay <ID> 3`), it runs anyway, so your answer is applied within the hour.
 **Updating from an older copy?** Copy `autopilot.yml` again: older copies don't have that check, and 🗑 / ⏩ taps
 then wait until the next day. Pushing a workflow file needs the `workflow` scope: `gh auth refresh -s workflow`.
 

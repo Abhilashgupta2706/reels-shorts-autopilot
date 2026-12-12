@@ -133,7 +133,7 @@ How the pieces connect:
   Telegram, and after that the backup `queue/` is used.
 - **Video:** made on GitHub Actions or your VM.
 - **Approval:** you tap ✅ or ⏭ on Telegram (`approval.enabled: true`), or it schedules by itself (`false`).
-- **Changing your mind:** 🗑 Delete or ⏩ +1 / +2 days on the `✅ Scheduled` message, or reply `delete` / `delay N`.
+- **Changing your mind:** 🗑 Delete or ⏩ +1 / +2 days on the `✅ Scheduled` message, or reply `delete <ID>` / `delay <ID> N` (every scheduled post has a short ID in each Telegram message; a command without one is refused).
 - **Where:** `publish.platforms` in `config.yaml`: `[youtube]`, `[instagram]` or `[youtube, instagram]`. Instagram gets
   its own caption, the cover image and hashtags in the first comment.
 - **Posting:** Uplika schedules the video on each platform. If Uplika isn't set up, the video is sent to you on Telegram to

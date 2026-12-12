@@ -38,10 +38,10 @@ in the evening is still applied before an overnight slot. To apply it right away
 | 👍 Scheduling "…" | Your ✅ was read | Nothing |
 | ⏭ Skipped "…" | Your ⏭ was read. Nothing will be posted for that slot. | Nothing |
 | 📱 *Platform* version of "…" (styles with per-platform videos only) | The video made for another platform; sent before the main video, no buttons | Watch it if you like. 🗑 / ⏩ on the main video act on every platform |
-| 🖼 Cover, then 📋 YouTube… / 📋 Instagram… (one per platform), then 🎬 the video + ✅ Scheduled "…" on YouTube + Instagram + 🗑 / ⏩ buttons | It's in Uplika → Scheduled and goes out at that time, exactly as described. Instagram uses the cover as the Reel cover; on Shorts YouTube picks the frame (you can change it in the YouTube app). If the video is over Telegram's 50 MB limit (every long video), the contact sheet comes instead. A long video's first message is its 🖼 Thumbnail (set on the video by the engine once it is live; if that fails, upload it in YouTube Studio). | Nothing, or tap 🗑 Delete / ⏩ +1 day / ⏩ +2 days, or reply `delete` / `delay 5` |
-| 🗑 Deleted "…" | Your delete was applied on every platform. Nothing was posted. The slot is free again. | Nothing |
-| ⏩ Moved "…" to … | Your delay was applied (same time, N days later, every platform) | Nothing. If it says another video is also then, delay one of them again. |
-| "… is already live on … Reply "delete confirm"…" | You tapped 🗑 after it went out | Reply `delete confirm` to remove it there, or ignore |
+| 🖼 Cover, then 📋 YouTube… / 📋 Instagram… (one per platform), then 🎬 the video + ✅ Scheduled "…" on YouTube + Instagram + 🗑 / ⏩ buttons | It's in Uplika → Scheduled and goes out at that time, exactly as described. Instagram uses the cover as the Reel cover; on Shorts YouTube picks the frame (you can change it in the YouTube app). If the video is over Telegram's 50 MB limit (every long video), the contact sheet comes instead. A long video's first message is its 🖼 Thumbnail (set on the video by the engine once it is live; if that fails, upload it in YouTube Studio). | Nothing, or tap 🗑 Delete / ⏩ +1 day / ⏩ +2 days, or reply `delete <ID>` / `delay <ID> 5` (the ID is in the message) |
+| 🗑 Deleted "…" (ID …) | Your delete was applied on every platform. Nothing was posted. The slot is free again. | Nothing |
+| ⏩ Moved "…" (ID …) to … | Your delay was applied (same time, N days later, every platform) | Nothing. If it says another video is also then, delay one of them again. |
+| "… is already live on … Reply "delete confirm"…" | You tapped 🗑 after it went out | Reply `delete <ID> confirm` to remove it there, or ignore |
 | ✅ Scheduled … with "⚠️ Not scheduled on Instagram: …" | One platform failed; the others are scheduled | See TROUBLESHOOTING → Instagram. Post that one by hand if you want it today. |
 | ⚠️ Couldn't delete / delay it | Uplika refused (the reason follows) | Do it in Uplika → Scheduled; see TROUBLESHOOTING |
 | ⏰ No answer, so "…" is being scheduled | The deadline passed (`approval.hours_before_slot` before the slot, at the latest `approval.latest`) and `on_timeout: publish` | Tap 🗑 on the `✅ Scheduled` message that follows if you don't want it |
@@ -77,9 +77,9 @@ Run these from your private repo folder. `you/my-channel` is your private repo.
 | Watch a run | `gh run watch -R you/my-channel` |
 | See today's progress | on GitHub, open `state/jobs/<today>.json`; or `git pull` and run `bash run.sh status` |
 | Skip tomorrow | Tap ⏭ when the video arrives, or remove that weekday from `schedule:` in `config.yaml` |
-| Cancel a scheduled video | Tap 🗑 Delete on its `✅ Scheduled` message, or reply `delete` (the next upcoming one) |
-| Post it later | Tap ⏩ +1 day / +2 days, or reply `delay 5` for any number of days (same time of day) |
-| Remove one that's already live | Reply `delete confirm` |
+| Cancel a scheduled video | Tap 🗑 Delete on its `✅ Scheduled` message, or reply `delete <ID>` |
+| Post it later | Tap ⏩ +1 day / +2 days, or reply `delay <ID> 5` for any number of days (same time of day) |
+| Remove one that's already live | Reply `delete <ID> confirm` |
 | Schedule without asking me | `approval.enabled: false` (you still get 🗑 / ⏩ afterwards) |
 | Post Shorts only / Reels only / both | `publish.platforms: [youtube]` / `[instagram]` / `[youtube, instagram]` in `config.yaml` |
 | Pause everything | `gh workflow disable autopilot -R you/my-channel` (turn it back on with `enable`) |
@@ -117,3 +117,17 @@ Run these from your private repo folder. `you/my-channel` is your private repo.
 ## Link to a video too big for Telegram
 
 Telegram bots can send files up to 50 MB only, so a long video arrives as a contact sheet. With the environment variable `AGP_WATCH_LINK=1` on GitHub Actions, the "✅ Scheduled" message of such a video also says where to watch it: this run's page (`.../actions/runs/<id>`). A workflow step has to attach the file as an artifact for the download to exist; the private repo's workflow does that. The link needs a GitHub login with access to the repo, so it stays private. Off by default.
+
+## IDs: every scheduled post has one (acting on the wrong post is not possible)
+
+Each scheduled post gets a short unique ID such as `K7B4` (consonants and digits 2-9, so it never spells a word). It is in **every** Telegram message about the post: the 🖼 cover or thumbnail, the 📋 YouTube / Instagram details, the `✅ Scheduled` message, and the confirmations (`🗑 Deleted … (ID K7B4)`). The 🗑 / ⏩ buttons carry it, and typed commands must name it:
+
+| You send | What happens |
+|---|---|
+| `delete K7B4` | deletes that post (before it goes out) |
+| `delete K7B4 confirm` | removes it even if it is already live |
+| `delay K7B4 3` (or `delay K7B4` = 1 day) | moves it 3 days, same time |
+| `list` | lists the upcoming posts with their IDs |
+| `delete`, `delay 3`, an unknown ID, or a button from an old message that has only a job name | **refused**: nothing is changed, you get the list of IDs |
+
+Why: a job name such as `2026-12-12-long-1` is reused when a video is re-made, and "the next upcoming post" is a guess, so neither may decide what gets deleted. Taps and typed commands are applied at the next run (the hourly trigger when something new is waiting, up to an hour), then answered with a message; a tap on a message made before this feature is refused. `node src/run.js list` (a manual run with `task=list`) sends the same list and also checks each post still exists in Uplika (`getPost`).
