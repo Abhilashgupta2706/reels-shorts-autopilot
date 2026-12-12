@@ -18,6 +18,7 @@ before the next starts, so a crash, reboot or usage limit resumes at the right p
 | `review` | brain.js | a vision model reads the contact sheet |
 | `approve` | approve.js | uploads the video to the scheduler, sends it to you on Telegram with ✅ / ⏭, then waits for the answer (or the deadline) across runs |
 | `publish` | publish.js + uplika.js | one scheduled post per platform in `publish.platforms` (YouTube Short, Instagram Reel with cover + first comment); adapter chain Uplika REST → YouTube API → Telegram hand-off; ledger row with `posts: {youtube, instagram}`; then the `✅ Scheduled` messages with 🗑 / ⏩ (manage.js) |
+| `spec` (topic) | demand.js | when no owner idea exists and `demand.enabled`: comment or search topic, see DEMAND.md |
 | `post` | comments.js | playlist (the comments job finishes it later if YouTube isn't ready) |
 
 Two kinds of failure:

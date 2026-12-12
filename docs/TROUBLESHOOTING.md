@@ -159,3 +159,6 @@ This also forgets which topics were used, so they may repeat.
 The post's key is built from the day, platform, slot and a hash of the video and text. The error means the same key came back
 with a different body, for example after a job was reset and its video made again. The engine retries once with a fresh key. If you
 still see it, the first post probably exists in Uplika (Dashboard → Scheduled): delete it there, then run the job again.
+
+### `demand`: the topic was not picked from comments or search
+Read the job's log: `no demand topic (…)` says why. "no AI available to label comments": add `gemini` (key) or `ollama` to `brain.order`. "no usable comments": too few or only links. "weekly cap reached": expected (`demand.max_per_week`). Search found nothing: autocomplete failed or no phrase fit a category, so add `niche_terms`. See `docs/DEMAND.md`.

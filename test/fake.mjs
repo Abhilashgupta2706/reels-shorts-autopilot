@@ -7,7 +7,7 @@ export const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agp-test-'));
 process.env.AGP_HOME = home;
 
 export const calls = [];
-export const fake = { updates: [], accounts: [{ id: 'conn_yt', platform: 'youtube', name: 'chan' }], postStatus: 'scheduled', status: {} };
+export const fake = { suggest: {}, updates: [], accounts: [{ id: 'conn_yt', platform: 'youtube', name: 'chan' }], postStatus: 'scheduled', status: {} };
 
 const json = (o, status = 200) => ({ ok: status < 400, status, json: async () => o, text: async () => JSON.stringify(o) });
 
@@ -16,6 +16,8 @@ globalThis.fetch = async (url, opts = {}) => {
   const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : null;
   calls.push({ method: opts.method || 'GET', url, body, headers: opts.headers || {} });
   for (const [frag, code] of Object.entries(fake.status)) if (url.includes(frag)) return json({ error: 'forced' }, code);
+  if (/\/posts\/[^/]+\/replies/.test(url)) return json(fake.replies || { replies: [] }, fake.repliesStatus || 200);
+  if (url.includes('suggestqueries.google.com')) { const q = new URL(url).searchParams.get('q'); return json([q, fake.suggest[q] || []]); }
   if (url.includes('api.telegram.org')) {
     if (url.endsWith('/getUpdates')) return json({ ok: true, result: body?.offset ? [] : fake.updates });
     return json({ ok: true, result: { message_id: 1 } });

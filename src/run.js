@@ -115,7 +115,7 @@ async function step(cfg, job) {
         const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
       }
       const res = await publish(cfg, job);
-      const row = { date: job.date, ...(s.track ? { track: s.track } : {}), ...(s.thumbnailFile ? { thumb: s.thumbnailFile } : {}), slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
+      const row = { date: job.date, ...(s.track ? { track: s.track } : {}), ...(s.thumbnailFile ? { thumb: s.thumbnailFile } : {}), slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), ...(s.demand ? { demand: s.demand.source } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
       ledger.add(row);
       const meta = { ...postMeta(cfg, job), failed: res.failed };
       const outs = outputsOf(cfg, style()), main = view(job, outs?.[0]), cov = view(job, outputFor(outs, 'instagram'));
