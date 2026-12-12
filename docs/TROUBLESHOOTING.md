@@ -52,6 +52,7 @@ Read the job log for `publish uplika failed: …`:
 |---|---|
 | `no UPLIKA_TOKEN` | Add the secret: Uplika → Dashboard → API Keys |
 | `→ 401` | The key is wrong or revoked. Make a new one. |
+| `/media/presign → 524` (or any 5xx) | Uplika/Cloudflare timed out. The upload is retried 4 times automatically; if it still fails the job ends as "Ready to post" with no scheduled post, so delete that ledger row and re-make the job. |
 | `→ 403` | The key lacks `posts:write`, or doesn't cover the workspace that holds the connection |
 | `no YouTube account found` | Connect YouTube in Uplika → Connections. If there are several, set `publish.uplika.accounts.youtube` (`npm run probe-uplika` lists them). |
 | `media_not_uploaded` / `presign` errors | A temporary upload problem. The next run retries. If it keeps failing, delete `uplikaMedia` from the job file. |

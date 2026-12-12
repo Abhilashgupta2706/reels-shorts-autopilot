@@ -59,3 +59,11 @@ test('a failed target or an HTTP error is an error, not a success', async () => 
   await assert.rejects(schedulePost(cfg(), { accountId: 'a', mediaId: 'm', title: 't', description: 'd', tags: [], scheduledAt: 'x', key: 'k' }), /403/);
   fake.status = {};
 });
+
+test('upload retries a transient presign 524 and then succeeds', async () => {
+  keys(); calls.length = 0; process.env.AGP_RETRY_MS = '1';
+  let n = 0; const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => (String(url).endsWith('/media/presign') && n++ < 2) ? { ok: false, status: 524, text: async () => 'timeout' } : real(url, opts);
+  try { const m = await uploadMedia(cfg(), video); assert.equal(m.id, 'med_1'); assert.equal(n, 3); }
+  finally { globalThis.fetch = real; delete process.env.AGP_RETRY_MS; }
+});
