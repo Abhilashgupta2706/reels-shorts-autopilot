@@ -35,8 +35,10 @@ The chat id is wrong, or you never pressed **Start** in the bot.
 ### `401 Unauthorized` from Telegram
 The bot token is wrong or was revoked in @BotFather. Set `TELEGRAM_BOT_TOKEN` again.
 
-### I tapped 🗑 / ⏩ (or replied "delete" / "delay 3") and nothing happened
-- **Cause:** same as above. It's applied at the next hourly check-in, and confirmed with `🗑 Deleted…` or `⏩ Moved…`.
+### I tapped 🗑 / ⏩ (or replied "delete <ID>" / "delay <ID> 3") and nothing happened
+- **Cause:** same as above. It's applied at the next hourly check-in, and confirmed with `🗑 Deleted… (ID …)` or `⏩ Moved…`. The button's spinner stops by itself and means nothing: only the reply message does. **Do not type `delete` again meanwhile**: a typed command needs the ID and a bare `delete` is refused (`🛑 … needs the ID`), so it cannot hit another post.
+- A `🛑` reply means nothing was changed (no ID, an unknown ID, or a button from a message made before IDs existed): type `delete <ID>` with an ID from the list it shows, or send `list`.
+- Still nothing after an hour: open the run's log and look for `manage: Telegram returned N update(s) …` and `manage: update <id> … →`. They show what Telegram handed over and what each update was taken for. If your tap is not among the updates, something else read it first (another program polling the same bot with `getUpdates`; only one reader may use a bot token).
 - If an hour passed with no answer: your workflow's "Skip if …" step must be the version that checks Telegram for new
   input (compare with [deploy/github-actions/autopilot.yml](../deploy/github-actions/autopilot.yml)). An older copy
   skips every run once the day is done, so taps wait until the next day.

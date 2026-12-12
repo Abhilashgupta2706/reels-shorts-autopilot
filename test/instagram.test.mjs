@@ -6,7 +6,7 @@ import path from 'node:path';
 const { accountFor, schedulePost } = await import('../src/uplika.js');
 const { publish, platforms } = await import('../src/publish.js');
 const { instagramCaption, instagramHashtags } = await import('../src/spec.js');
-const { manage, detailsText } = await import('../src/manage.js');
+const { manage, detailsText, codeOf } = await import('../src/manage.js');
 const { ledger } = await import('../src/lib.js');
 
 const both = () => { const c = cfg(); c.publish.platforms = ['youtube', 'instagram']; c.publish.instagram = {}; return c; };
@@ -70,11 +70,12 @@ test('publishing to both: one upload, a cover, two posts; one failing platform d
 test('🗑 and ⏩ act on every platform of the video', async () => {
   keys(); fs.mkdirSync(path.join(home, 'state'), { recursive: true }); fs.rmSync(path.join(home, 'state', 'telegram-seen.json'), { force: true });
   const slot = new Date(Math.floor((Date.now() + 5 * 36e5) / 6e4) * 6e4).toISOString();
-  fs.writeFileSync(ledger.file, JSON.stringify([{ date: '2030-02-01', slot, title: 'V', via: 'uplika', postId: 'p_yt', posts: { youtube: 'p_yt', instagram: 'p_ig' } }]));
-  calls.length = 0; fake.updates = [{ update_id: 900, callback_query: { id: 'q', data: 'dly1:2030-02-01', message: { chat: { id: 42 }, date: now() } } }];
+  const ROW = { date: '2030-02-01', slot, title: 'V', via: 'uplika', postId: 'p_yt', posts: { youtube: 'p_yt', instagram: 'p_ig' } };
+  fs.writeFileSync(ledger.file, JSON.stringify([ROW]));
+  calls.length = 0; fake.updates = [{ update_id: 900, callback_query: { id: 'q', data: `dly1:${codeOf(ROW)}`, message: { chat: { id: 42 }, date: now() } } }];
   await manage(cfg());
   assert.deepEqual(calls.filter(c => c.method === 'PATCH').map(c => c.url.split('/').pop()), ['p_yt', 'p_ig']);
-  calls.length = 0; fake.updates = [{ update_id: 901, callback_query: { id: 'q2', data: 'del:2030-02-01', message: { chat: { id: 42 }, date: now() } } }];
+  calls.length = 0; fake.updates = [{ update_id: 901, callback_query: { id: 'q2', data: `del:${codeOf(ROW)}`, message: { chat: { id: 42 }, date: now() } } }];
   await manage(cfg());
   assert.deepEqual(calls.filter(c => c.method === 'DELETE').map(c => c.url.split('/').pop()), ['p_yt', 'p_ig']);
   assert.match(calls.filter(c => c.url.endsWith('/sendMessage')).map(c => c.body.text).join(), /YouTube \+ Instagram/);

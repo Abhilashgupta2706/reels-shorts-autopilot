@@ -33,7 +33,7 @@ no file.
 ## After scheduling: delete and delay
 
 `manage.js` runs at the start of every daily and comments run. It reads new Telegram updates (remembered in
-`state/telegram-seen.json`), and for 🗑 / ⏩ taps or `delete` / `delay N` replies it calls Uplika
+`state/telegram-seen.json`), and for 🗑 / ⏩ taps or `delete <ID>` / `delay <ID> N` replies it finds the post by its short ID (`code` in the ledger, derived from the Uplika post ids; never by job name or "next upcoming") and calls Uplika
 (`DELETE /posts/{id}`, `PATCH /posts/{id}` with a new `scheduledAt`) for every platform's post and updates the
 ledger (`deleted`, `slot`). On GitHub Actions the workflow's gate step runs the job when Telegram has input the
 engine hasn't seen, even if today's video is done.

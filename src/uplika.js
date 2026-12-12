@@ -104,6 +104,10 @@ export async function reschedule(cfg, postId, scheduledAt) {
   return api(cfg, 'PATCH', `/posts/${postId}`, { scheduledAt });
 }
 
+// One post, as Uplika has it (used to check that a post the ledger calls scheduled still exists there). The success body is not
+// in Uplika's OpenAPI, so callers only rely on it not being a 404.
+export async function getPost(cfg, postId) { return api(cfg, 'GET', `/posts/${encodeURIComponent(postId)}`); }
+
 // Delete a post. Scheduled: nothing has gone out. Already sent: Uplika also removes it from the channel.
 export async function deletePost(cfg, postId) {
   return api(cfg, 'DELETE', `/posts/${postId}`);
