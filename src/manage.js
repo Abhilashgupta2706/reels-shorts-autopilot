@@ -150,6 +150,9 @@ export async function manage(cfg) {
   return done;
 }
 
+// `node src/run.js delete <job>`: delete one scheduled post from Uplika by its job name (same as the 🗑 button; refuses a post that is already live).
+export const deleteJob = (cfg, date) => date ? apply(cfg, { op: 'delete', date }) : Promise.reject(new Error('usage: node src/run.js delete <job name, e.g. 2026-12-12-long-1>'));
+
 async function apply(cfg, cmd) {
   const rows = ledger.all(), now = Date.now();
   const row = cmd.date

@@ -22,7 +22,7 @@ import { qc } from './qc.js';
 import { publish, probeUplika, prepareUplika, postMeta } from './publish.js';
 import { uplikaKey } from './uplika.js';
 import { ask, decision, say, telegramReady } from './approve.js';
-import { manage, announce } from './manage.js';
+import { manage, announce, deleteJob } from './manage.js';
 import { runComments, housekeeping } from './comments.js';
 import { tell, mirror } from './notify.js';
 import { authorize } from './youtube.js';
@@ -291,7 +291,8 @@ switch (cmd) {
     if (!names.length) console.log('no job today yet');
     break;
   }
+  case 'delete': await deleteJob(cfg, arg); break;
   case 'probe-uplika': await probeUplika(cfg); break;
   case 'youtube-auth': await authorize(cfg); break;
-  default: console.log('usage: node src/run.js daily|comments|idle|produce <spec.json> [--voice=test]|analyze|status|probe-uplika|youtube-auth');
+  default: console.log('usage: node src/run.js daily|comments|idle|delete <job>|produce <spec.json> [--voice=test]|analyze|status|probe-uplika|youtube-auth');
 }
