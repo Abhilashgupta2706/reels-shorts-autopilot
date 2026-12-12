@@ -112,7 +112,7 @@ export const ledger = {
   get file() { return h('state', 'ledger.json'); },
   all() { return readJSON(this.file, []); },
   add(row) { const a = this.all(); a.push(row); writeJSON(this.file, a); },
-  update(date, patch) { const a = this.all(); const r = a.find(x => x.date === date); if (r) Object.assign(r, patch); writeJSON(this.file, a); },
+  update(date, patch) { const a = this.all(); const r = [...a].reverse().find(x => x.date === date && !x.deleted) || [...a].reverse().find(x => x.date === date); if (r) Object.assign(r, patch); writeJSON(this.file, a); },   // a job re-made under the same name has two rows: patch the live (newest not deleted) one, not the old deleted one
 };
 
 // ---------- tracks: separate daily streams (e.g. Shorts, Instagram Reels, long videos) ----------
