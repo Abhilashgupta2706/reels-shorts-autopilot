@@ -53,7 +53,17 @@ export async function accountFor(cfg, platform) {
 export const youtubeAccount = cfg => accountFor(cfg, 'youtube');
 
 // Upload a file (final.mp4, or cover.png for the Reel cover); returns the media id (posts only accept confirmed media).
-export async function uploadMedia(cfg, file, { durationMs, contentType = 'video/mp4', fileName = 'short.mp4' } = {}) {
+// Uplika sits behind Cloudflare and sometimes answers 5xx/524 on presign (seen 2026-12-12 on a 170 MB long video): the whole
+// presign → PUT → complete sequence is retried up to 4 times (a spare presign is harmless; the post itself is NOT retried here).
+export async function uploadMedia(cfg, file, opts = {}) {
+  let err;
+  for (let i = 0; i < 4; i++) {
+    try { return await uploadMediaOnce(cfg, file, opts); }
+    catch (e) { err = e; if (/no UPLIKA|no id\/uploadUrl/.test(e.message)) throw e; await new Promise(r => setTimeout(r, (process.env.AGP_RETRY_MS ? +process.env.AGP_RETRY_MS : 15000) * (i + 1))); }
+  }
+  throw err;
+}
+async function uploadMediaOnce(cfg, file, { durationMs, contentType = 'video/mp4', fileName = 'short.mp4' } = {}) {
   const bytes = fs.statSync(file).size;
   const pre = await api(cfg, 'POST', '/media/presign', { fileName, contentType, bytes, width: videoOf(cfg).width, height: videoOf(cfg).height, ...(durationMs ? { durationMs } : {}) });
   if (!pre.id || !pre.uploadUrl) throw new Error(`uplika presign: no id/uploadUrl in ${JSON.stringify(pre).slice(0, 200)}`);
