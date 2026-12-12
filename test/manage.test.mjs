@@ -62,7 +62,7 @@ test('two rows with the same job name (a re-made video): only the ID picks the r
   keys(); reset([row('2030-01-01', 5, { code: 'BDFG', title: 'Old take', deleted: true, postId: 'post_old' }), row('2030-01-01', 5, { code: 'KLMN', title: 'New take', postId: 'post_new' })]);
   fake.updates = [tap('del:BDFG', 11)];            // the old take's button: already deleted, must not hit the new one
   await manage(cfg());
-  assert.equal(uplika().length, 0); assert.match(said(), /No scheduled video has the ID BDFG/);
+  assert.equal(uplika().length, 0); assert.match(said(), /already deleted/);
   fake.updates = [tap('del:KLMN', 12)];
   await manage(cfg());
   assert.match(uplika()[0].url, /post_new$/);
@@ -195,4 +195,30 @@ test('shortcuts: a reply keyboard per upcoming post (delete / delay 1) so a tap 
   for (const b of m.keyboard.flat()) assert.ok(b.text === 'list' || parseCommand(msg(b.text, 1)).code === a.code, b.text);
   reset([row('2030-01-02', -9)]); await shortcuts(cfg());
   assert.deepEqual(calls.filter(c => c.url.endsWith('/sendMessage')).at(-1).body.reply_markup, { remove_keyboard: true });
+});
+
+test('delete wins over delay for the same ID, whatever the order they were sent in', async () => {
+  keys(); reset([row('2030-01-01', 5), row('2030-01-02', 9)]);
+  const [a, b] = ledger.all();
+  fake.updates = [msg(`delay ${a.code} 1`, 30), msg(`delete ${a.code}`, 31), msg(`delay ${b.code} 1`, 32), msg(`delete ${b.code}`, 33)];
+  await manage(cfg());
+  assert.deepEqual(uplika().map(c => c.method), ['DELETE', 'DELETE']);       // no PATCH at all
+  assert.ok(ledger.all().every(r => r.deleted));
+});
+
+test('a delay or delete for an already-deleted ID is a quiet no-op', async () => {
+  keys(); reset([row('2030-01-01', 5, { deleted: true })]);
+  const a = ledger.all()[0];
+  fake.updates = [msg(`delay ${a.code} 1`, 34), msg(`delete ${a.code}`, 35)];
+  await manage(cfg());
+  assert.equal(uplika().length, 0); assert.match(said(), /already deleted/); assert.doesNotMatch(said(), /Scheduled videos/);
+});
+
+test('delete of a post Uplika no longer has (404): marked deleted, told so, not an error', async () => {
+  keys(); const r = row('2030-01-01', 5); reset([r]);
+  fake.status = { '/v1/posts/': 404 }; fake.updates = [msg(`delete ${r.code}`, 36)];
+  await manage(cfg());
+  fake.status = {};
+  assert.equal(ledger.all()[0].deleted, true);
+  assert.match(said(), /Deleted/); assert.match(said(), /404/); assert.doesNotMatch(said(), /Couldn't/);
 });

@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Telegram commands waiting together are applied deletes first (a delete beats a delay for the same ID, a delay for a post deleted in the same batch is dropped); a delete/delay for an already-deleted ID says so in one line instead of listing IDs; deleting a post Uplika no longer has (404) marks it deleted and says so instead of failing
+
 - Telegram shortcuts keyboard (`shortcuts()` in manage.js): `delete <ID>` / `delay <ID> 1` / `list` buttons per upcoming post that send the command as the owner's own message, so a tap is visibly received before the next run answers it. Rebuilt after each schedule, delete and `list`
 
 - Telegram 🗑 / ⏩ act by a short unique ID per scheduled post (`codeOf`, stored as `code` in the ledger, shown in every message about the post, `list` command and `node src/run.js list` with an Uplika existence check). Buttons carry the ID; typed `delete <ID>` / `delay <ID> N` need it; a bare `delete`, an unknown ID or an old job-name button is refused with the list of IDs. Fixes a real mix-up: job names are reused when a video is re-made and a bare `delete` hit "the next upcoming post", so a typed delete removed a different video than the one tapped. The manage step now logs the updates it receives and how it reads each

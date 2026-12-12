@@ -190,15 +190,24 @@ export async function manage(cfg) {
   const fresh = updates.filter(u => !seen.has(u.update_id));
   // Logged so a "my tap did nothing" can be traced: which updates Telegram handed over, and what each one was taken for.
   console.log(`manage: Telegram returned ${updates.length} update(s), ${fresh.length} new${fresh.length ? ` (ids ${fresh.map(u => u.update_id).join(', ')})` : ''}`);
-  let done = 0;
+  const todo = [];
   for (const u of fresh) {
     seen.add(u.update_id);
     const fromChat = String(u.callback_query?.message?.chat?.id ?? u.message?.chat?.id) === String(chat);
     const cmd = fromChat ? parseCommand(u) : null;
     console.log(`manage: update ${u.update_id} ${u.callback_query ? `tap "${u.callback_query.data}"` : `message "${String(u.message?.text || '').slice(0, 40)}"`} → ${cmd ? JSON.stringify(cmd) : fromChat ? 'not a command' : 'other chat, ignored'}`);
-    if (!cmd) continue;
+    if (cmd) todo.push({ u, cmd });
+  }
+  // Several commands waiting at once (e.g. a few shortcut taps): deletes first, so a delete always wins over a delay for the
+  // same ID, and a delay for a post deleted in this same batch is dropped (the delete's own reply already says it is gone).
+  const rank = { delete: 0, delay: 1, list: 2 };
+  todo.sort((a, b) => (rank[a.cmd.op] ?? 3) - (rank[b.cmd.op] ?? 3));
+  const deletedNow = new Set();
+  let done = 0;
+  for (const { u, cmd } of todo) {
     if (u.callback_query) await call(token, 'answerCallbackQuery', { callback_query_id: u.callback_query.id, text: cmd.code ? `${cmd.op === 'delete' ? 'Delete' : 'Delay'} ${cmd.code}: working on it` : 'No ID on this button' }).catch(() => {});
-    await apply(cfg, cmd).catch(e => say(cfg, `⚠️ Couldn't ${cmd.op}${cmd.code ? ` ${cmd.code}` : ''}: ${e.message.slice(0, 200)}\nYou can still do it in Uplika → Scheduled.`));
+    if (cmd.op === 'delay' && cmd.code && deletedNow.has(cmd.code)) { console.log(`manage: delay ${cmd.code} dropped, it was deleted in this batch`); done++; continue; }
+    await apply(cfg, cmd).then(r => { if (cmd.op === 'delete' && r === 'deleted') deletedNow.add(cmd.code); }, e => say(cfg, `⚠️ Couldn't ${cmd.op}${cmd.code ? ` ${cmd.code}` : ''}: ${e.message.slice(0, 200)}\nYou can still do it in Uplika → Scheduled.`));
     done++;
   }
   writeJSON(seenFile(), [...seen].slice(-500));
@@ -252,7 +261,11 @@ async function apply(cfg, cmd) {
   if (cmd.op === 'list') return say(cfg, listText(cfg, rows));
   if (!cmd.code) return refuse(cfg, cmd.button ? 'That button comes from an older message and does not say which video it is for.' : `"${cmd.op}" needs the ID of the video (the 🔖 ID in its Scheduled message).`);
   const row = byCode(rows, cmd.code);
-  if (!row) return refuse(cfg, `No scheduled video has the ID ${cmd.code} (already deleted, or a typo).`);
+  if (!row) {
+    const gone = rows.find(r => r.deleted && codeOf(r, rows) === cmd.code);
+    if (gone) return say(cfg, `ℹ️ "${gone.title}" (ID ${cmd.code}) is already deleted, so there is nothing to ${cmd.op}.`);
+    return refuse(cfg, `No scheduled video has the ID ${cmd.code} (a typo?).`);
+  }
   const id = codeOf(row, rows), label = `"${row.title}" (ID ${id})`;
   if (!usable(row)) return say(cfg, `${label} wasn't scheduled through Uplika by me, so I can't change it. Use Uplika directly.`);
   if (!uplikaKey(cfg)) return say(cfg, 'UPLIKA_TOKEN is missing, so I can\'t change the post. Use Uplika directly.');
@@ -261,10 +274,12 @@ async function apply(cfg, cmd) {
 
   if (cmd.op === 'delete') {
     if (isLive && !cmd.confirm) return say(cfg, `${label} is already live on ${where(row)}. Reply "delete ${id} confirm" to remove it there too.`);
-    await eachPost(row, pid => deletePost(cfg, pid));
+    const missing = [];                                   // a post Uplika no longer has (404) is already gone: that is what was asked for
+    await eachPost(row, (pid, pf) => deletePost(cfg, pid).catch(e => { if (/→ 404/.test(e.message)) missing.push(NAMES[pf] || pf); else throw e; }));
     patch({ deleted: true, deletedAt: new Date().toISOString() });
-    await say(cfg, isLive ? `🗑 Removed ${label} from ${where(row)}.` : `🗑 Deleted ${label} on ${where(row)}. Nothing will be posted for ${whenLocal(cfg, new Date(row.slot))}.`);
-    return shortcuts(cfg);
+    await say(cfg, (isLive ? `🗑 Removed ${label} from ${where(row)}.` : `🗑 Deleted ${label} on ${where(row)}. Nothing will be posted for ${whenLocal(cfg, new Date(row.slot))}.`) + (missing.length ? `\n(${missing.join(' + ')} was no longer in Uplika (404), so there was nothing to remove there.)` : ''));
+    await shortcuts(cfg);
+    return 'deleted';
   }
   if (isLive) return say(cfg, `${label} has already gone out, so it can't be delayed.`);
   const days = Math.max(1, Math.min(365, cmd.days || 1));
