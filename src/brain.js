@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { sh, p, h, env, readJSON, writeJSON, Wait, today, local, atLocal } from './lib.js';
+import { sh, p, h, env, readJSON, writeJSON, Wait, today, local, atLocal, videoOf } from './lib.js';
 import { check as checkSpec } from './spec.js';
 import { style } from './style.js';
 import { checkCtx } from './outputs.js';
@@ -278,8 +278,10 @@ export async function quickText(cfg, prompt) {
 
 // Look at the contact sheet. Returns {ok, issues} or null when no vision brain is available.
 export async function reviewSheet(cfg, job) {
-  const q = `You review a 12-frame contact sheet of a 9:16 YouTube Short titled "${job.s.spec.title}" before it is published.
-Frames are in time order (left→right, top→bottom). Captions usually appear word by word near the bottom.
+  const V = videoOf(cfg), land = V.width > V.height, kind = land ? 'long landscape 16:9 YouTube video' : (cfg._track === 'instagram' ? '9:16 Instagram Reel' : '9:16 YouTube Short');
+  const note = style().meta?.review_note || 'Captions usually appear word by word near the bottom.';
+  const q = `You review a 12-frame contact sheet of a ${kind} (${V.width}x${V.height}) titled "${job.s.spec.title}" before it is published.
+Frames are in time order (left→right, top→bottom). ${note}
 Check for: text cut off or overlapping, empty/broken frames, unreadable tiny text, captions covering important content, anything embarrassing.
 Reply with JSON only: {"ok": true|false, "issues": ["short description", ...]}. Minor taste issues are ok=true.`;
   const order = cfg.brain.order.filter(x => x === 'claude_code' || x === 'gemini');
