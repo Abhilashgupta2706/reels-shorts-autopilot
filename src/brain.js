@@ -109,11 +109,12 @@ async function claudeSpec(cfg, job) {
   try {
     if (!fs.existsSync(specFile) || !job.s.claude?.sessionId) await claudeCall(cfg, job, specPrompt(cfg, job, { forClaude: true }));
     else if (job.s.claude?.pendingPrompt) await claudeCall(cfg, job, '');
-    for (let fix = 0; fix < 2; fix++) {
+    for (let fix = 0; fix <= 2; fix++) {
       const spec = readJSON(specFile);
       if (!spec) throw new Error('Claude did not write spec.json');
       const c = check(spec);
       if (c.ok) { job.set({ claude: { ...job.s.claude, limitSince: null } }); return spec; }
+      if (fix === 2) break; // the last fix was just checked above: do not ask again
       job.set({ claude: { ...job.s.claude, pendingPrompt: `spec.json has problems, fix them and write it again:\n- ${c.errors.join('\n- ')}` } });
       await claudeCall(cfg, job, '');
     }
