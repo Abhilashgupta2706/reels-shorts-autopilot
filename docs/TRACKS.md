@@ -26,6 +26,7 @@ tracks:
     platforms: [instagram]
     posts_per_day: 2
     # max_queued: 3                # optional: how many future posts may be scheduled before it pauses
+    # resume_on: "2027-01-01"       # optional: do nothing before this day (quoted YYYY-MM-DD, channel time zone), start by itself on it
     style: styles/reels           # its own style pack: hooks, formats, prompt, look
     schedule: { mon: ["12:15", "20:30"], tue: ["12:15", "20:30"] }   # a time or a list of times per weekday
     channel: { promise: "one tech idea in 40 seconds" }              # overrides channel wording for this track
@@ -45,6 +46,7 @@ tracks:
   *started* per day; `schedule` says when they go out.
 - **Rotation is per track.** The category rotation and the style's `variants.json` look at that track's own history, so a Reel is not
   forced to differ from yesterday's Short, only from the last Reels. Topics are avoided across all tracks, so the same title is not made twice.
+- `resume_on: "YYYY-MM-DD"` keeps a track idle until that day in the channel's time zone and then lets it run by itself (the daily job and `idle` both honour it), e.g. while CI minutes are used up until the first of the month. Always quote the date.
 - A track doesn't run ahead of its schedule: it makes a new video only while fewer than `max_queued` of its posts are scheduled for the future
   (default `posts_per_day + 1`). Without this, a track with fewer slots than days (a weekday left out of its schedule) would queue further
   and further ahead until no slot is free.

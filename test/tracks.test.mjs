@@ -77,3 +77,18 @@ test('a track stops making videos once enough posts are queued (default posts_pe
   ledger.add({ date: 'q4', track: 'q', slot: new Date(Date.now() - 36e5).toISOString() });   // already posted
   assert.equal(queuedFull(t, { ...spec, max_queued: 3 }), false);
 });
+
+test('resume_on: a track does nothing before that day (channel time zone) and starts by itself on it', async (t) => {
+  const { queuedFull, notYet, resumeDate } = await import('../src/slots.js');
+  const x = cfg({ schedule: every('18:00'), tracks: { r: { platforms: ['instagram'], posts_per_day: 1, resume_on: '2027-01-01' } } });
+  const tc = forTrack(x, 'r'), spec = x.tracks.r;
+  const at = iso => t.mock.timers.enable({ apis: ['Date'], now: new Date(iso) });
+  at('2026-12-31T12:00:00Z');                                   // still December wherever the channel is
+  assert.equal(notYet(tc, spec), true); assert.equal(queuedFull(tc, spec), true);
+  t.mock.timers.reset();
+  const { atLocal } = await import('../src/lib.js'); const midnight = atLocal(tc, 2027, 1, 1, '00:00');   // local midnight in the channel's zone (+05:30 in the test config)
+  at(new Date(midnight.getTime() - 60000).toISOString()); assert.equal(notYet(tc, spec), true, 'one minute before local midnight'); t.mock.timers.reset();
+  at(new Date(midnight.getTime() + 60000).toISOString()); assert.equal(notYet(tc, spec), false, 'one minute after local midnight'); assert.equal(queuedFull(tc, spec), false); t.mock.timers.reset();
+  assert.equal(resumeDate({}), null); assert.equal(resumeDate({ resume_on: new Date('2027-01-01T00:00:00Z') }), '2027-01-01');   // an unquoted YAML date is read as a Date
+  assert.equal(queuedFull(tc, { ...spec, resume_on: undefined }), false);   // no resume_on = old behaviour
+});
