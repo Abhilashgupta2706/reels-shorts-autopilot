@@ -13,7 +13,7 @@ import { writeSpec, reviewSheet } from './brain.js';
 import { check as checkSpec } from './spec.js';
 import { rewriteRequest } from './rewrite.js';
 import { loadStyle, style } from './style.js';
-import { nextSlot, queuedFull } from './slots.js';
+import { nextSlot, queuedFull, notYet, resumeDate } from './slots.js';
 import { outputsOf, view, withOutput, checkCtx, forOutputs, outputFor } from './outputs.js';
 import { pickVariant } from './variants.js';
 let jobCtx = {};   // today's variant + platforms, for the style's check(spec, ctx)
@@ -156,7 +156,7 @@ async function daily(cfg) {
     for (let n = 1; n <= (t.posts_per_day || 1); n++) {
       const key = trackJobKey(cfg, tr, name, n);
       // a track doesn't run ahead of its schedule: with fewer slots than days (e.g. a skipped weekday) it would queue up for ever
-      if (!fs.existsSync(h('state', 'jobs', `${key}.json`)) && queuedFull(tc, t)) { console.log(`${name}: enough posts already queued, not making another yet`); break; }
+      if (!fs.existsSync(h('state', 'jobs', `${key}.json`)) && queuedFull(tc, t)) { console.log(notYet(tc, t) ? `${name}: paused until ${resumeDate(t)}, not making a video yet` : `${name}: enough posts already queued, not making another yet`); break; }
       const st = await runDay(tc, key);
       if (st === 'waiting') break;           // the next post of this track starts after this one is scheduled
     }
