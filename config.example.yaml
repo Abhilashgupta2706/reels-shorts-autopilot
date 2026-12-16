@@ -34,6 +34,7 @@ run:
   lead_hours: 3                # schedule at least this far ahead = your window to cancel
   give_up_at: "21:00"          # nothing ready by then → skip the day and alert you
   max_attempts_per_stage: 3
+  max_spec_rewrites: 2         # the render stage rejects an AI-written spec (style preflight): the writer gets the findings and rewrites it, this many times
   poll_minutes: 20             # how often to re-check while waiting (limits, manual input)
   start_after: "06:00"         # actions: a scheduled run never starts a new day's video before this (manual runs can)
 
