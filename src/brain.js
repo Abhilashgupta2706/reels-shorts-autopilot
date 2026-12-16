@@ -9,6 +9,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { sh, p, h, env, readJSON, writeJSON, Wait, today, local, atLocal, videoOf } from './lib.js';
 import { check as checkSpec } from './spec.js';
+import { rewriteText } from './rewrite.js';
 import { style } from './style.js';
 import { checkCtx } from './outputs.js';
 import { variantFill } from './variants.js';
@@ -107,7 +108,9 @@ async function claudeSpec(cfg, job) {
   const specFile = job.f('spec.json');
   const waitSince = job.s.claude?.limitSince;
   try {
-    if (!fs.existsSync(specFile) || !job.s.claude?.sessionId) await claudeCall(cfg, job, specPrompt(cfg, job, { forClaude: true }));
+    const fb = job.s.specFeedback;                 // the render stage rejected the last spec (see rewrite.js)
+    if (!fs.existsSync(specFile) || !job.s.claude?.sessionId) await claudeCall(cfg, job, specPrompt(cfg, job, { forClaude: true }) + (fb ? `\n\n${rewriteText(fb)}` : ''));
+    else if (fb) { job.set({ claude: { ...job.s.claude, pendingPrompt: rewriteText(fb) } }); await claudeCall(cfg, job, ''); }
     else if (job.s.claude?.pendingPrompt) await claudeCall(cfg, job, '');
     for (let fix = 0; fix <= 2; fix++) {
       const spec = readJSON(specFile);
@@ -161,7 +164,8 @@ async function ollama(cfg, prompt, { json = true } = {}) {
 }
 
 async function apiSpec(cfg, job, call) {
-  let prompt = specPrompt(cfg, job);
+  const fb = job.s.specFeedback;
+  let prompt = specPrompt(cfg, job) + (fb ? `\n\nYour previous JSON:\n${JSON.stringify(job.s.spec)}\n\n${rewriteText(fb)}\nReply with the corrected JSON only.` : '');
   for (let round = 0; round < 3; round++) {
     let spec;
     try { spec = parseJSON(await call(cfg, prompt)); } catch (e) { if (/quota|not reachable|no [A-Z_]+$/.test(e.message)) throw e; prompt += `\n\nYour last answer was not valid JSON (${e.message}). Reply with the JSON object only.`; continue; }

@@ -11,6 +11,7 @@ import { loadConfig, Job, ledger, tracksOf, forTrack, rowsOf, today, local, atLo
 import { analyze } from './analyze.js';
 import { writeSpec, reviewSheet } from './brain.js';
 import { check as checkSpec } from './spec.js';
+import { rewriteRequest } from './rewrite.js';
 import { loadStyle, style } from './style.js';
 import { nextSlot, queuedFull } from './slots.js';
 import { outputsOf, view, withOutput, checkCtx, forOutputs, outputFor } from './outputs.js';
@@ -55,7 +56,7 @@ async function step(cfg, job) {
     case 'spec': {
       const { spec, brain } = await writeSpec(cfg, job);
       job.note(`spec by ${brain}: "${spec.title}" (${check(spec).words} words)`);
-      return job.done('spec', { spec, brain });
+      return job.done('spec', { spec, brain, specFeedback: null });
     }
     case 'voice': { const r = await forOutputs(cfg, job, style(), v => stageVoice(cfg, v)); return job.done('voice', r[0][1]); }
     case 'build': {
@@ -231,6 +232,8 @@ async function runDay(cfg, date) {
           continue;
         }
         if (e instanceof Fatal) throw e;
+        const rw = rewriteRequest(cfg, job, e);   // the render stage rejected a machine-written spec: the writer gets the findings once or twice
+        if (rw) { job.note(`✗ ${job.stage}: ${e.message.slice(0, 300)}`); job.set({ specRewrites: rw.used + 1, specFeedback: rw.feedback }); job.back('spec', `render stage rejected the spec, asking the writer to fix it (${rw.used + 1}/${rw.max})`); continue; }
         const n = job.attempt(job.stage);
         job.note(`✗ ${job.stage} (attempt ${n}): ${e.message.slice(0, 500)}`);
         if (n >= (cfg.run.max_attempts_per_stage || 3)) throw new Fatal(`${job.stage}: ${e.message.slice(0, 300)}`);

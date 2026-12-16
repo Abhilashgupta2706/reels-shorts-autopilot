@@ -25,6 +25,7 @@ Two kinds of failure:
 - **`Wait`** (a usage limit, waiting for your spec): the job sleeps until the given time (`runner: vm`) or
   exits and lets the next cron run continue (`runner: actions`).
 - **Errors**: the stage is retried up to `max_attempts_per_stage` times, then you get an alert.
+- **Spec rewrites**: a style may reject an AI-written spec in the build stage (e.g. a render preflight: overlaps, empty stage, pacing) by throwing an Error with `specFeedback`. The job goes back to the spec stage, the writer (claude_code/gemini/ollama) gets the findings and writes the spec again, up to `max_spec_rewrites` (default 2) times; then it fails like any other stage. Specs you pasted or queued are never rewritten (`src/rewrite.js`).
 
 On a fresh machine (every GitHub Actions run), work files are gone. The job goes back to `voice` and rebuilds
 from the saved spec, unless the video is already uploaded to the scheduler: then `approve` and `publish` need
