@@ -82,13 +82,15 @@ export async function claudeCall(cfg, job, prompt, { key = 'claude', cwd = job.d
   const st = job.s[key] || {};
   const first = !st.sessionId;
   const sessionId = st.sessionId || randomUUID();
-  const args = ['-p', first ? prompt : (st.pendingPrompt || 'Continue the task from where you stopped. Check this folder for what is already done; do not redo finished work.'),
+  // The prompt goes in on stdin, not as an argument: a long prompt as an argument fails with ENAMETOOLONG on Windows (about 32 KB limit).
+  const text_ = first ? prompt : (st.pendingPrompt || 'Continue the task from where you stopped. Check this folder for what is already done; do not redo finished work.');
+  const args = ['-p',
     '--output-format', 'json', '--model', cfg.brain.claude_code.model || 'sonnet',
     '--permission-mode', 'dontAsk', '--allowedTools', ...(tools || ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFetch']),
     '--add-dir', style().dir];
   args.push(...(first ? ['--session-id', sessionId] : ['--resume', sessionId]));
   job.set({ [key]: { ...st, sessionId, started: st.started || new Date().toISOString() } });
-  const r = await sh('claude', args, { cwd, timeoutMs: 45 * 60000 });
+  const r = await sh('claude', args, { cwd, timeoutMs: 45 * 60000, input: text_ });
   const out = `${r.stdout}\n${r.stderr}`;
   let res = null; try { res = JSON.parse(r.stdout); } catch {}
   const text = res?.result || out;
