@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- `claude -p` gets the prompt on stdin instead of as an argument (a long prompt as an argument fails with ENAMETOOLONG on Windows, about 32 KB; tested with a fake `claude` and a 96 KB prompt)
+
 - Spec rewrites: when a style's build stage rejects an AI-written spec (an Error carrying `specFeedback`, e.g. a render preflight: overlaps, empty stage, pacing), the job goes back to the spec stage and the writer (claude_code / gemini / ollama) gets the findings and writes the spec again, up to `run.max_spec_rewrites` (default 2) times; before this the same build failed three times in a row and the day was lost. Specs pasted, queued or put in the inbox are never rewritten (`src/rewrite.js`, `test/rewrite.test.mjs`)
 
 - Telegram commands waiting together are applied deletes first (a delete beats a delay for the same ID, a delay for a post deleted in the same batch is dropped); a delete/delay for an already-deleted ID says so in one line instead of listing IDs; deleting a post Uplika no longer has (404) marks it deleted and says so instead of failing
