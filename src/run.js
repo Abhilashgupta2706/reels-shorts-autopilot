@@ -85,6 +85,7 @@ async function step(cfg, job) {
       const rr = cfg.review?.enabled ? await forOutputs(cfg, job, style(), v => reviewSheet(cfg, v)) : null;
       const r = !rr ? null : rr.length === 1 ? rr[0][1] : { ok: rr.every(([, x]) => !x || x.ok), issues: rr.flatMap(([pf, x]) => (x?.issues || []).map(i => `${pf}: ${i}`)) };
       job.set({ review: r });
+      if (!r && cfg.review?.enabled && cfg.review.require) { await tell(cfg, `👀 No reviewer (Claude or Gemini) could look at "${s.spec.title}". Held: not scheduled (review.require is on).`); throw new Fatal('held: no reviewer answered'); }
       if (r && !r.ok) {
         await tell(cfg, `👀 Review found issues in "${s.spec.title}":\n- ${(r.issues || []).join('\n- ')}${cfg.review.block_on_fail ? '\nHeld: not scheduled.' : `\nIt will still be scheduled for ${whenLocal(cfg, new Date(s.slot))}${cfg.approval?.enabled ? '; tap ⏭ on the video if you agree' : '; tap 🗑 Delete on the video message if you agree'}.`}`);
         if (cfg.review.block_on_fail) throw new Fatal('held after review');

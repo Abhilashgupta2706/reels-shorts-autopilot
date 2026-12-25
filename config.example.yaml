@@ -73,6 +73,7 @@ voice:
 
 review:
   enabled: true                # brain looks at the contact sheet before posting (Claude or Gemini only)
+  require: false               # true = if no reviewer (Claude or Gemini) answers at all, hold the video instead of posting it unreviewed
   block_on_fail: false         # false = schedule anyway and alert you (you still have the lead_hours window)
 
 approval:                      # needs Uplika + Telegram
