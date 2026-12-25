@@ -17,6 +17,7 @@ import { nextSlot, queuedFull, notYet, resumeDate } from './slots.js';
 import { outputsOf, view, withOutput, checkCtx, forOutputs, outputFor } from './outputs.js';
 import { pickVariant } from './variants.js';
 let jobCtx = {};   // today's variant + platforms, for the style's check(spec, ctx)
+const fingerprintOf = spec => { try { return style().mod.fingerprint?.(spec) || null; } catch { return null; } };   // optional style hook: a small JSON of how the video looked, kept on the ledger row so later videos can avoid looking alike
 const check = spec => checkSpec(spec, style(), jobCtx);
 import { stageVoice, stageBuild, stageRender, stageAudio } from './produce.js';
 import { qc } from './qc.js';
@@ -116,7 +117,7 @@ async function step(cfg, job) {
         const t = nextSlot(cfg); job.set({ slot: t.toISOString(), slotIso: isoLocal(cfg, t) }); job.note(`slot moved to ${s.slotIso}`);
       }
       const res = await publish(cfg, job);
-      const row = { date: job.date, ...(s.track ? { track: s.track } : {}), ...(s.thumbnailFile ? { thumb: s.thumbnailFile } : {}), slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), ...(s.demand ? { demand: s.demand.source } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
+      const row = { date: job.date, ...(s.track ? { track: s.track } : {}), ...(s.thumbnailFile ? { thumb: s.thumbnailFile } : {}), slot: s.slot, title: s.spec.title, pillar: s.spec.pillar, pattern: s.spec.pattern, ...(s.variant ? { variant: s.variant } : {}), ...(fingerprintOf(s.spec) ? { fp: fingerprintOf(s.spec) } : {}), ...(s.demand ? { demand: s.demand.source } : {}), via: res.via, postId: res.postId || null, posts: res.posts || null, videoId: res.videoId || null, url: res.url || null, accent: s.build.accent };
       row.code = codeOf(row);                // short unique ID shown in every Telegram message and used by 🗑 / ⏩
       ledger.add(row);
       const meta = { ...postMeta(cfg, job), failed: res.failed };
