@@ -3,6 +3,7 @@
 //                 reset and RESUMES THE SAME SESSION (one session per video).
 //   gemini      : Google AI Studio free tier (API key, no card).
 //   ollama      : an open model running on your own server.
+//   stock       : a ready, already checked spec from ./stock/<track>/ (see stockSpec). Falls through when none fits.
 //   manual      : a spec you paste in the panel / drop in ./inbox, else the backup queue in ./queue.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -212,8 +213,30 @@ async function manualSpec(cfg, job) {
   throw new Error('no spec from you and the backup queue is empty');
 }
 
+// ============ Stock (ready-made specs, per track) ============
+// stock/<track>/*.json: specs written and fact-checked ahead of time. The first one that passes today's check()
+// (so today's format, history and rules all fit) is used and renamed to .used; the others stay untouched.
+// A topic you asked for (idea: ...) or the audience asked for wins: then the stock is skipped. An empty folder,
+// or a folder where nothing fits today, falls through to the next brain.
+async function stockSpec(cfg, job) {
+  if (job.s.idea) throw new Error('a requested topic wins over the stock');
+  const dir = h(cfg.brain.stock?.dir || 'stock', job.s.track || 'shorts');
+  const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => f.endsWith('.json')).sort();
+  const why = [];
+  for (const f of files) {
+    const spec = readJSON(path.join(dir, f));
+    const c = spec ? check(spec) : { ok: false, errors: ['not valid JSON'] };
+    if (!c.ok) { why.push(`${f}: ${c.errors[0]}`); continue; }
+    fs.renameSync(path.join(dir, f), path.join(dir, `${f}.used`));
+    await tell(cfg, `📦 Using stock spec ${f} (${files.length - 1} left for this track).`);
+    return spec;
+  }
+  throw new Error(files.length ? `no stock spec fits today (${why.slice(0, 3).join(' | ')})` : 'the stock is empty');
+}
+
 // ============ public ============
 const PROVIDERS = {
+  stock: stockSpec,
   claude_code: claudeSpec,
   gemini: (cfg, job) => apiSpec(cfg, job, gemini),
   ollama: (cfg, job) => apiSpec(cfg, job, ollama),

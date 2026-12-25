@@ -22,7 +22,7 @@ A channel's look, settings and data live in the owner's own private folder or re
 |---|---|
 | `src/run.js` | CLI and the daily state machine: slot → analysis → spec → voice → build → render → audio → qc → review → **approve** → publish → post |
 | `src/lib.js` | config, `AGP_HOME`, time zone helpers, `Job` (checkpointed state), `ledger`, `Wait` |
-| `src/brain.js` | writes the spec: owner input first (`inbox/`, Telegram `idea:`), then Claude Code → Gemini → Ollama → manual/queue; also the review |
+| `src/brain.js` | writes the spec: owner input first (`inbox/`, Telegram `idea:`), then (optional `stock`: ready specs from `stock/<track>/`) Claude Code → Gemini → Ollama → manual/queue; also the review |
 | `src/spec.js` | validation (core schema + the style's schema + `style.check()`); YouTube description, Instagram caption and first-comment hashtags built from the spec |
 | `src/style.js` | loads a style pack (`style.json`, `prompt.md`, `schema.json`, `variants.json`, `style.js`) |
 | `src/slots.js` | next free posting slot for a track's schedule (a time or a list of times per weekday) |
