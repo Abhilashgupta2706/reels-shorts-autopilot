@@ -40,7 +40,7 @@ run:
 
 # The "brain" writes the idea + script. Tried in this order; the first one that works wins.
 brain:
-  order: [claude_code, gemini, ollama, manual]
+  order: [claude_code, gemini, ollama, manual]   # add `stock` first to use ready, already checked specs from stock/<track>/ before any AI writes (falls through when none fits)
   claude_code:
     model: sonnet              # works with a Claude subscription login OR ANTHROPIC_API_KEY (pay per use)
     on_limit: wait             # wait = sleep until the usage reset and resume the SAME session · fallback = go to the next brain

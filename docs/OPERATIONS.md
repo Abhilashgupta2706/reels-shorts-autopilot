@@ -65,6 +65,7 @@ Your input always wins over the AI's choice. Use any of these (newest first):
 | Send the bot `idea: how DNS works`, or `/idea how DNS works`, before 06:30 | The next video is about that topic. The AI still writes the script in your style. |
 | `inbox/next.txt` containing the topic, committed to your private repo | Used once, by the next run, then renamed to `next.<date>.used` |
 | `inbox/<YYYY-MM-DD>.txt` | The topic for that specific day |
+| `stock/<track>/*.json` (ready specs, with `stock` in `brain.order`) | The first one that passes today's check is used and renamed `.used`; the rest stay. Skipped when a topic was requested. Empty or nothing fits: the next brain writes. |
 | `inbox/<YYYY-MM-DD>.json` (a full spec) | Used as-is; no AI is called. Check it first with `npm run produce -- inbox/<date>.json`. |
 
 ## Take control
