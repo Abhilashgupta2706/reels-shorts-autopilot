@@ -47,6 +47,12 @@ export function segments(spec) { return [{ id: 'beat0', text: '…' }, …]; }
 // Extra rules beyond schema.json. Return a list of problems (empty = fine).
 export function check(spec) { return []; }
 
+// Optional: keep videos from looking alike. fingerprint(spec) returns a small JSON of how the video looked; the engine saves it on the
+// ledger row (field fp). promptExtra({variant, history, track}) returns text added to the writer's prompt (history = the fp of the last 5
+// videos of the same track, oldest first); check(spec, ctx) gets the same list as ctx.history. Both are skipped if the style has no such export.
+export function fingerprint(spec) { return null; }
+export function promptExtra({ variant, history, track }) { return ''; }
+
 // Build a self-contained HTML page that can draw any frame.
 export async function build(ctx) {
   // ctx.spec, ctx.segs        the spec, and segments with .from (first word index) and .tokens

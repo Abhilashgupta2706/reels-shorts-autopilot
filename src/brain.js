@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { sh, p, h, env, readJSON, writeJSON, Wait, today, local, atLocal, videoOf } from './lib.js';
+import { ledger, sh, p, h, env, readJSON, writeJSON, Wait, today, local, atLocal, videoOf } from './lib.js';
 import { check as checkSpec } from './spec.js';
 import { rewriteText } from './rewrite.js';
 import { style } from './style.js';
@@ -15,6 +15,8 @@ import { checkCtx } from './outputs.js';
 import { variantFill } from './variants.js';
 let ctxNow = {};   // today's variant + platforms, for the style's check(spec, ctx)
 const check = spec => checkSpec(spec, style(), ctxNow);
+// What the last videos of this track looked like, as the style's own fingerprint(spec) saved them on the ledger row (oldest first). Lets a style keep its videos from repeating each other.
+export const recentFingerprints = (cfg, job, n = 5) => ledger.all().filter(r => r.fp && !r.deleted && (r.track || '') === (job.s.track || '')).slice(-n).map(r => r.fp);
 import { panelInbox, tell } from './notify.js';
 import { latestIdea } from './approve.js';
 import { theme } from './produce.js';
@@ -41,7 +43,9 @@ export function specPrompt(cfg, job, { forClaude = false } = {}) {
       ? 'Write the JSON to ./spec.json (this folder). Then reply with just: DONE <title>'
       : 'Reply with the JSON object only. No markdown, no comments, no text before or after it.',
   };
-  const base = S.prompt.replace(/{{(\w+)}}/g, (_, k) => String(fill[k] ?? '')) + (cfg.brain.humanize === false ? '' : humanRules());
+  let more = '';   // optional: the style may add text that depends on recent videos (style.js promptExtra({variant, history}))
+  try { more = S.mod.promptExtra?.({ variant: job.s.variant || null, history: recentFingerprints(cfg, job), track: job.s.track || '' }) || ''; } catch { more = ''; }
+  const base = S.prompt.replace(/{{(\w+)}}/g, (_, k) => String(fill[k] ?? '')) + (cfg.brain.humanize === false ? '' : humanRules()) + (more ? `\n\n${more}` : '');
   const dm = job.s.demand;
   if (dm) {
     const how = dm.source === 'comments'
@@ -254,7 +258,7 @@ async function ownerInput(cfg, job) {
 }
 
 export async function writeSpec(cfg, job) {
-  ctxNow = { ...checkCtx(cfg, job, style()), ...(cfg.brain.humanize === false ? {} : { humanize: { max_tells: cfg.brain.humanize?.max_tells ?? 2 } }) };
+  ctxNow = { ...checkCtx(cfg, job, style()), history: recentFingerprints(cfg, job), ...(cfg.brain.humanize === false ? {} : { humanize: { max_tells: cfg.brain.humanize?.max_tells ?? 2 } }) };
   const own = await ownerInput(cfg, job);
   if (own.spec) { writeJSON(job.f('spec.json'), own.spec); return { spec: own.spec, brain: 'you (inbox)' }; }
   const tried = job.s.brainFailed || [];
