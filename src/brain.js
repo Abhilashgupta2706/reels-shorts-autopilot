@@ -44,7 +44,7 @@ export function specPrompt(cfg, job, { forClaude = false } = {}) {
       : 'Reply with the JSON object only. No markdown, no comments, no text before or after it.',
   };
   let more = '';   // optional: the style may add text that depends on recent videos (style.js promptExtra({variant, history}))
-  try { more = S.mod.promptExtra?.({ variant: job.s.variant || null, history: recentFingerprints(cfg, job), track: job.s.track || '' }) || ''; } catch { more = ''; }
+  try { more = S.mod.promptExtra?.({ variant: job.s.variant || null, history: recentFingerprints(cfg, job), track: job.s.track || '', idea: job.s.idea || '', seed: String(job.s.slotIso || job.id || '') }) || ''; } catch { more = ''; }
   const base = S.prompt.replace(/{{(\w+)}}/g, (_, k) => String(fill[k] ?? '')) + (cfg.brain.humanize === false ? '' : humanRules()) + (more ? `\n\n${more}` : '');
   const dm = job.s.demand;
   if (dm) {

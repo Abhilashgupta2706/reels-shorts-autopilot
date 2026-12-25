@@ -17,7 +17,7 @@ test('a style hook gets the fingerprints of the last videos of the same track (o
   const j = new Job(c, '2031-02-01'); j.set({ track: 'shorts', idea: 'how dns works' });
   assert.deepEqual(recentFingerprints(c, j).map((h) => h.hud), ['a', 'b', 'c']);
   assert.match(specPrompt(c, j), /RECENT: a,b,c/);
-  assert.equal(seen[0].track, 'shorts');
+  assert.equal(seen[0].track, 'shorts'); assert.equal(seen[0].idea, 'how dns works'); assert.equal(typeof seen[0].seed, 'string');
 });
 
 test('a style without the hooks, or whose hook throws, leaves the prompt unchanged', () => {
