@@ -48,10 +48,10 @@ export function segments(spec) { return [{ id: 'beat0', text: '…' }, …]; }
 export function check(spec) { return []; }
 
 // Optional: keep videos from looking alike. fingerprint(spec) returns a small JSON of how the video looked; the engine saves it on the
-// ledger row (field fp). promptExtra({variant, history, track}) returns text added to the writer's prompt (history = the fp of the last 5
-// videos of the same track, oldest first); check(spec, ctx) gets the same list as ctx.history. Both are skipped if the style has no such export.
+// ledger row (field fp). promptExtra({variant, history, track, idea, seed}) returns text added to the writer's prompt (history = the fp of the last 5
+// videos of the same track, oldest first; idea = the topic label when one is already chosen, else empty; seed = a stable string of this video, for reproducible random choices); check(spec, ctx) gets the same list as ctx.history. Both are skipped if the style has no such export.
 export function fingerprint(spec) { return null; }
-export function promptExtra({ variant, history, track }) { return ''; }
+export function promptExtra({ variant, history, track, idea, seed }) { return ''; }
 
 // Build a self-contained HTML page that can draw any frame.
 export async function build(ctx) {
