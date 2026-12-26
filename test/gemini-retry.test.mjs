@@ -32,3 +32,12 @@ test('everything fails: no review (null), so the stage waits and retries later',
   seq(Array(8).fill({ s: 503, b: {} }));
   assert.equal(await reviewSheet(c, job(c, '2033-01-05')), null);
 });
+test('a hung call times out and the next model is used (no same-model retry)', async () => {
+  const urls = []; const replies = [{ hang: true }, { s: 200, b: ok }];
+  globalThis.fetch = async (u, o) => { urls.push(String(u)); const x = replies.shift();
+    if (x.hang) return new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(o.signal.reason)));
+    return { status: x.s, ok: true, json: async () => x.b }; };
+  const ch = mk(); ch.brain.gemini.timeout_seconds = 0.2; await loadStyle(ch);
+  assert.equal((await reviewSheet(ch, job(ch, '2033-01-06'))).ok, true);
+  assert.equal(urls.length, 2); assert.ok(urls[0].includes('/m1:') && urls[1].includes('/m2:'));
+});
