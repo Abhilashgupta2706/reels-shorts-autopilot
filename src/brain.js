@@ -144,19 +144,34 @@ async function claudeSpec(cfg, job) {
 }
 
 // ============ Gemini (free tier) ============
+// One Gemini call. A temporary overload (429, 5xx, network error) is retried with waits, then the next model of
+// brain.gemini.fallback_models is tried (a model that does not exist answers 404 and is simply skipped). Only when every
+// model and retry failed does it throw; the review stage then waits and retries on a later run (see run.js).
+const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
 async function gemini(cfg, prompt, { json = true, image } = {}) {
-  const key = env(cfg.brain.gemini.api_key_env);
-  if (!key) throw new Error(`no ${cfg.brain.gemini.api_key_env}`);
+  const G = cfg.brain.gemini, key = env(G.api_key_env);
+  if (!key) throw new Error(`no ${G.api_key_env}`);
   const parts = [{ text: prompt }];
   if (image) parts.push({ inline_data: { mime_type: 'image/jpeg', data: fs.readFileSync(image).toString('base64') } });
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cfg.brain.gemini.model}:generateContent`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.8, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
-  });
-  const body = await r.json().catch(() => ({}));
-  if (r.status === 429) throw new Error('Gemini free quota used up for now');
-  if (!r.ok) throw new Error(`Gemini ${r.status}: ${JSON.stringify(body).slice(0, 300)}`);
-  return body.candidates?.[0]?.content?.parts?.map(x => x.text).join('') || '';
+  const models = [G.model, ...(G.fallback_models || [])], waits = G.retry_waits_seconds || [10, 30, 60];
+  let last = 'no model tried';
+  for (const model of models) {
+    for (let i = 0; i <= waits.length; i++) {
+      let r, body;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.8, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
+        });
+        body = await r.json().catch(() => ({}));
+      } catch (e) { last = `${model}: network ${e.message}`; if (i < waits.length) { await sleepMs(waits[i] * 1000); continue; } break; }
+      if (r.ok) { const t = body.candidates?.[0]?.content?.parts?.map(x => x.text).join('') || ''; if (t) return t; last = `${model}: empty answer`; break; }
+      last = r.status === 429 ? `${model}: Gemini quota or rate limit (429)` : `${model}: Gemini ${r.status}: ${JSON.stringify(body).slice(0, 200)}`;
+      if ((r.status === 429 || r.status >= 500) && i < waits.length) { await sleepMs(waits[i] * 1000); continue; }   // overload: wait and retry the same model
+      break;                                                                                                               // 4xx (bad key, unknown model): the next model, no retry
+    }
+  }
+  throw new Error(`Gemini failed on every model: ${last}`);
 }
 
 // ============ Ollama (local) ============

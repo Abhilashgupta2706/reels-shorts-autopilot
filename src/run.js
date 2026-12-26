@@ -85,7 +85,11 @@ async function step(cfg, job) {
       const rr = cfg.review?.enabled ? await forOutputs(cfg, job, style(), v => reviewSheet(cfg, v)) : null;
       const r = !rr ? null : rr.length === 1 ? rr[0][1] : { ok: rr.every(([, x]) => !x || x.ok), issues: rr.flatMap(([pf, x]) => (x?.issues || []).map(i => `${pf}: ${i}`)) };
       job.set({ review: r });
-      if (!r && cfg.review?.enabled && cfg.review.require) { await tell(cfg, `👀 No reviewer (Claude or Gemini) could look at "${s.spec.title}". Held: not scheduled (review.require is on).`); throw new Fatal('held: no reviewer answered'); }
+      if (!r && cfg.review?.enabled && cfg.review.require) {
+        const used = s.reviewWaits || 0, max = cfg.review.retries ?? 6;   // no reviewer answered (e.g. Gemini overloaded): wait and look again on a later run, a few times, before holding for good
+        if (used < max) { job.set({ reviewWaits: used + 1 }); job.note(`no reviewer answered; trying again later (${used + 1}/${max})`); throw new Wait(`no reviewer answered (${used + 1}/${max})`, new Date(Date.now() + (cfg.review.retry_minutes ?? 30) * 60000)); }
+        await tell(cfg, `👀 No reviewer (Claude or Gemini) could look at "${s.spec.title}". Held: not scheduled (review.require is on).`); throw new Fatal('held: no reviewer answered');
+      }
       if (r && !r.ok) {
         await tell(cfg, `👀 Review found issues in "${s.spec.title}":\n- ${(r.issues || []).join('\n- ')}${cfg.review.block_on_fail ? '\nHeld: not scheduled.' : `\nIt will still be scheduled for ${whenLocal(cfg, new Date(s.slot))}${cfg.approval?.enabled ? '; tap ⏭ on the video if you agree' : '; tap 🗑 Delete on the video message if you agree'}.`}`);
         if (cfg.review.block_on_fail) throw new Fatal('held after review');
