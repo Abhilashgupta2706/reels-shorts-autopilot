@@ -162,9 +162,12 @@ async function gemini(cfg, prompt, { json = true, image } = {}) {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.8, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
+          signal: AbortSignal.timeout((G.timeout_seconds || 180) * 1000),   // a hung call must not stall the run
         });
         body = await r.json().catch(() => ({}));
-      } catch (e) { last = `${model}: network ${e.message}`; if (i < waits.length) { await sleepMs(waits[i] * 1000); continue; } break; }
+      } catch (e) {
+        if (e.name === 'TimeoutError' || e.name === 'AbortError') { last = `${model}: no answer within ${G.timeout_seconds || 180}s`; break; }   // hung = overloaded: next model, no same-model retry
+        last = `${model}: network ${e.message}`; if (i < waits.length) { await sleepMs(waits[i] * 1000); continue; } break; }
       if (r.ok) { const t = body.candidates?.[0]?.content?.parts?.map(x => x.text).join('') || ''; if (t) return t; last = `${model}: empty answer`; break; }
       last = r.status === 429 ? `${model}: Gemini quota or rate limit (429)` : `${model}: Gemini ${r.status}: ${JSON.stringify(body).slice(0, 200)}`;
       if ((r.status === 429 || r.status >= 500) && i < waits.length) { await sleepMs(waits[i] * 1000); continue; }   // overload: wait and retry the same model
