@@ -49,6 +49,8 @@ brain:
   gemini:
     model: gemini-flash-latest # free tier model alias; change if Google renames it
     api_key_env: GEMINI_API_KEY
+    fallback_models: []        # tried in order when the model above is overloaded or unknown, e.g. [gemini-flash-lite-latest, gemini-2.5-flash]
+    retry_waits_seconds: [10, 30, 60]   # waits before retrying one model after a 429 / 5xx / network error
   ollama:
     url: http://127.0.0.1:11434
     model: qwen3:8b
@@ -73,6 +75,8 @@ voice:
 
 review:
   enabled: true                # brain looks at the contact sheet before posting (Claude or Gemini only)
+  retries: 6                   # with require: when no reviewer answers, wait and look again this many times (one per run) before holding for good
+  retry_minutes: 30            # how long each of those waits is
   require: false               # true = if no reviewer (Claude or Gemini) answers at all, hold the video instead of posting it unreviewed
   block_on_fail: false         # false = schedule anyway and alert you (you still have the lead_hours window)
 
