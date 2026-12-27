@@ -66,7 +66,7 @@ export async function stageBuild(cfg, job, { useCustom = true } = {}) {
   }
   return { DURATION: out.DURATION, sceneStarts: out.sceneStarts || [], accent, custom: !!out.custom, html: path.basename(out.html),
     files: (out.files || []).map(f => path.basename(f)), frames: Number(info.stdout.match(/=(\d+)\s*$/m)?.[1] || 0),
-    ...(out.chapters?.length ? { chapters: out.chapters.map(c => ({ t: +Number(c.t).toFixed(2), title: String(c.title) })) } : {}), ...(out.thumbnail ? { thumbnail: true } : {}) };
+    ...(out.chapters?.length ? { chapters: out.chapters.map(c => ({ t: +Number(c.t).toFixed(2), title: String(c.title) })) } : {}), ...(out.thumbnail ? { thumbnail: true } : {}), ...(out.cover ? { cover: true } : {}) };
 }
 
 // ---------- frames (resumable: existing frames are skipped) ----------
@@ -111,11 +111,23 @@ export async function stageAudio(cfg, job) {
   await run(style, 'mix', [job.f('silent.mp4'), job.f('speech.wav'), job.f('sfx.wav'), job.f('bed.wav'), job.f('final.mp4'), spec.title],
     { env: { BRAND_NAME: T.name || cfg.channel.name || '', BRAND_URL: T.url || '' } });
   await must('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(style.meta.cover_time ?? 1.6), '-i', job.f('final.mp4'), '-frames:v', '1', job.f('cover.png')]);
+  if (job.s.build.cover) await drawCover(style, job);
   if (job.s.build.thumbnail) await makeThumbnail(style, job);
   fs.rmSync(job.f('frames'), { recursive: true, force: true });   // keep the disk small
   // source archive: proof the video is yours if someone re-uploads it
   const keep = ['script_marked.txt', 'script.txt', 'words.json', 'captions.json', 'cues.json', 'hl.json', 'spec.json', job.s.build.html, ...(job.s.build.files || [])];
   await sh('zip', ['-qj', job.f('source.zip'), ...keep.map(f => job.f(f)).filter(fs.existsSync)]);
+}
+
+// A style may draw its own cover (build() returns cover: true; `render <page> --thumb <out.png>`). It replaces the video frame;
+// if drawing fails, the frame stays, so a cover problem never stops a video.
+async function drawCover(style, job) {
+  const tmp = job.f('cover.drawn.png');
+  try {
+    await run(style, 'render', [job.f(job.s.build.html), '--thumb', tmp], { timeoutMs: 180000 });
+    if (!fs.existsSync(tmp) || !fs.statSync(tmp).size) throw new Error('no file written');
+    fs.renameSync(tmp, job.f('cover.png'));
+  } catch (e) { job.note(`custom cover failed (${String(e.message).split('\n')[0].slice(0, 120)}): using the video frame`); }
 }
 
 // A style that draws its own thumbnail (build() returns thumbnail: true, the page has window.renderThumb()) gets a 1280x720 JPEG under 2 MB.
