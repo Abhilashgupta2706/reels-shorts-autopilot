@@ -73,6 +73,9 @@ export async function build(ctx) {
 same picture), and `window.rendererReady` (a Promise that resolves when fonts and assets are loaded).
 The engine opens the page with `?capture=1`, calls `renderFrame` for every frame and encodes the result.
 
+**Optional: own cover.** `build()` may return `cover: true`: the engine then runs `render_frames.py <page> --thumb cover.png` and uses that image
+(the video's size) as `cover.png` instead of the frame at `cover_time`. If drawing fails, the frame is used.
+
 **Optional: chapters and thumbnail (long videos).** `build()` may also return `chapters: [{ t, title }]` (seconds from the start): the YouTube
 description gets a `Chapters:` list (first at 0:00, at least three, each at least 10 s apart: shorter ones are dropped). And `thumbnail: true`: the page
 must then define `window.renderThumb()` that draws the thumbnail on the canvas and returns `canvas.toDataURL('image/png')` (1920x1080 is fine, the engine
