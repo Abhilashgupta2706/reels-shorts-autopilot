@@ -4,6 +4,10 @@ Find the symptom, read the likely cause, apply the fix. Most answers are in toda
 `state/jobs/<date>.json` → `log`, in your private repo. If your problem isn't here, open an issue with that log
 (remove anything private) and add the fix to this page in your pull request.
 
+## QC says "black bars" but the video looks full
+
+Check `ffprobe -show_entries stream=color_range` on `silent.mp4`. It must say `tv`: `engine/encode_video.sh` converts to it. A style with its own encoder must do the same (FFmpeg 7+ otherwise keeps JPEG full range and dark backgrounds read as black).
+
 ## Quick checks (2 minutes)
 
 ```bash

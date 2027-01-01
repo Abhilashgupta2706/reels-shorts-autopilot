@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Encoder: always write limited (tv) range. FFmpeg 7+ kept the JPEG frames' full range, so on a newer CI image a dark background failed QC as "black bars"
+
 - Stock: a search-autocomplete topic no longer makes the stock be skipped (it did, so a day with no working AI produced nothing although ready specs were waiting), and the stock is now the last resort for a requested topic when every brain fails. A refused Gemini/Ollama spec now logs why
 
 - Tracks: `resume_on: "YYYY-MM-DD"` keeps a track idle until that day (channel time zone) and then it starts by itself, no config change needed (`notYet` / `queuedFull` in `src/slots.js`; the daily job and `idle` both honour it; unit-tested with a mocked clock around local midnight)
