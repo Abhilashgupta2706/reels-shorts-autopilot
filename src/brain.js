@@ -188,7 +188,7 @@ async function ollama(cfg, prompt, { json = true } = {}) {
   return (await r.json()).response;
 }
 
-async function apiSpec(cfg, job, call) {
+async function apiSpec(cfg, job, call, name) {
   const fb = job.s.specFeedback;
   let prompt = specPrompt(cfg, job) + (fb ? `\n\nYour previous JSON:\n${JSON.stringify(job.s.spec)}\n\n${rewriteText(fb)}\nReply with the corrected JSON only.` : '');
   for (let round = 0; round < 3; round++) {
@@ -196,6 +196,7 @@ async function apiSpec(cfg, job, call) {
     try { spec = parseJSON(await call(cfg, prompt)); } catch (e) { if (/quota|not reachable|no [A-Z_]+$/.test(e.message)) throw e; prompt += `\n\nYour last answer was not valid JSON (${e.message}). Reply with the JSON object only.`; continue; }
     const c = check(spec);
     if (c.ok) return spec;
+    job.note(`${name} round ${round + 1} refused: ${c.errors.slice(0, 5).join('; ').slice(0, 500)}`);
     prompt = `${specPrompt(cfg, job)}\n\nYour previous JSON:\n${JSON.stringify(spec)}\n\nFix these problems and reply with the corrected JSON only:\n- ${c.errors.join('\n- ')}`;
   }
   throw new Error('no valid spec after 3 rounds');
@@ -234,30 +235,41 @@ async function manualSpec(cfg, job) {
 // ============ Stock (ready-made specs, per track) ============
 // stock/<track>/*.json: specs written and fact-checked ahead of time. The first one that passes today's check()
 // (so today's format, history and rules all fit) is used and renamed to .used; the others stay untouched.
-// A topic you asked for (idea: ...) or the audience asked for wins: then the stock is skipped. An empty folder,
-// or a folder where nothing fits today, falls through to the next brain.
-async function stockSpec(cfg, job) {
-  if (job.s.idea) throw new Error('a requested topic wins over the stock');
+// A topic you asked for (idea: ...) or viewers asked for in comments wins: then the stock waits, and is used only if
+// every other brain fails. A search-autocomplete topic never blocks the stock (none is picked while a stock spec fits).
+// An empty folder, or a folder where nothing fits today, falls through to the next brain.
+const requested = job => !!job.s.idea && job.s.demand?.source !== 'search';
+
+function findStock(cfg, job) {
   const dir = h(cfg.brain.stock?.dir || 'stock', job.s.track || 'shorts');
   const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => f.endsWith('.json')).sort();
   const why = [];
   for (const f of files) {
     const spec = readJSON(path.join(dir, f));
     const c = spec ? check(spec) : { ok: false, errors: ['not valid JSON'] };
-    if (!c.ok) { why.push(`${f}: ${c.errors[0]}`); continue; }
-    fs.renameSync(path.join(dir, f), path.join(dir, `${f}.used`));
-    await tell(cfg, `📦 Using stock spec ${f} (${files.length - 1} left for this track).`);
-    return spec;
+    if (c.ok) return { dir, files, f, spec };
+    why.push(`${f}: ${c.errors[0]}`);
   }
-  throw new Error(files.length ? `no stock spec fits today (${why.slice(0, 3).join(' | ')})` : 'the stock is empty');
+  return { dir, files, why };
+}
+
+async function stockSpec(cfg, job, { anyway = false } = {}) {
+  if (requested(job) && !anyway) throw new Error('a requested topic wins over the stock');
+  const { dir, files, f, spec, why } = findStock(cfg, job);
+  if (!spec) throw new Error(files.length ? `no stock spec fits today (${why.slice(0, 3).join(' | ')})` : 'the stock is empty');
+  fs.renameSync(path.join(dir, f), path.join(dir, `${f}.used`));
+  const dropped = job.s.idea;                      // this video is not about that topic: forget it, so it isn't logged as made
+  if (dropped) job.set({ idea: null, demand: null });
+  await tell(cfg, `📦 Using stock spec ${f} (${files.length - 1} left for this track).${dropped && anyway ? `\nThe AI writers failed, so "${dropped}" was not made. Send "idea: ${dropped}" to try it again.` : ''}`);
+  return spec;
 }
 
 // ============ public ============
 const PROVIDERS = {
   stock: stockSpec,
   claude_code: claudeSpec,
-  gemini: (cfg, job) => apiSpec(cfg, job, gemini),
-  ollama: (cfg, job) => apiSpec(cfg, job, ollama),
+  gemini: (cfg, job) => apiSpec(cfg, job, gemini, 'gemini'),
+  ollama: (cfg, job) => apiSpec(cfg, job, ollama, 'ollama'),
   manual: manualSpec,
 };
 
@@ -283,7 +295,9 @@ async function ownerInput(cfg, job) {
   }
   if (!idea) { idea = await latestIdea(cfg).catch(() => null); if (idea) from = 'Telegram'; }
   if (!idea) {                                   // nobody told us a topic: maybe the audience did (comments, then search)
-    const dm = await pickDemandTopic(cfg, job, { label: quickText }).catch(e => { job.note(`demand topic failed: ${e.message.slice(0, 150)}`); return null; });
+    // while a ready stock spec fits, don't pick a search topic (nobody asked for it); comments still count
+    const ready = cfg.brain.order?.includes('stock') && findStock(cfg, job).spec;
+    const dm = await pickDemandTopic(ready ? { ...cfg, demand: { ...cfg.demand, search: false } } : cfg, job, { label: quickText }).catch(e => { job.note(`demand topic failed: ${e.message.slice(0, 150)}`); return null; });
     if (dm) {
       const a = job.s.analysis || {};
       job.set({ idea: dm.topic, demand: { source: dm.source, topic: dm.topic, askers: dm.askers || 0, opener: !!dm.opener }, ...(dm.pillar && dm.pillar !== a.pillar ? { analysis: { ...a, pillar: dm.pillar, why: `topic from ${dm.source} demand` } } : {}) });
@@ -314,6 +328,13 @@ export async function writeSpec(cfg, job) {
       job.note(`brain ${name} failed: ${e.message.slice(0, 300)}`);
       job.set({ brainFailed: [...(job.s.brainFailed || []), name] });
     }
+  }
+  if (job.s.idea && cfg.brain.order.includes('stock')) {   // better a ready video on another topic than none
+    try {
+      const spec = await stockSpec(cfg, job, { anyway: true });
+      writeJSON(job.f('spec.json'), spec);
+      return { spec, brain: 'stock' };
+    } catch (e) { job.note(`brain stock failed: ${e.message.slice(0, 300)}`); }
   }
   throw new Error('every brain failed today');
 }
