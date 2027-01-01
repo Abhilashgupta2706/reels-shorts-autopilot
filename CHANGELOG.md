@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Stock: a search-autocomplete topic no longer makes the stock be skipped (it did, so a day with no working AI produced nothing although ready specs were waiting), and the stock is now the last resort for a requested topic when every brain fails. A refused Gemini/Ollama spec now logs why
+
 - Tracks: `resume_on: "YYYY-MM-DD"` keeps a track idle until that day (channel time zone) and then it starts by itself, no config change needed (`notYet` / `queuedFull` in `src/slots.js`; the daily job and `idle` both honour it; unit-tested with a mocked clock around local midnight)
 
 - `claude -p` gets the prompt on stdin instead of as an argument (a long prompt as an argument fails with ENAMETOOLONG on Windows, about 32 KB; tested with a fake `claude` and a 96 KB prompt)
