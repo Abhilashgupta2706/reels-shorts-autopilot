@@ -15,7 +15,7 @@ before the next starts, so a crash, reboot or usage limit resumes at the right p
 | `render` | produce.js | frames → `silent.mp4` (resumable: existing frames are skipped; over 3,000 frames: chunks encoded to `seg_NNN.mp4` and joined) |
 | `audio` | produce.js | SFX + original beat + mix → `final.mp4`, `cover.png` (a video frame, or the style's own cover) (+ `thumbnail.jpg` if the style draws one), `source.zip` |
 | `qc` | qc.js | checks + `contact.jpg` |
-| `review` | brain.js | a vision model reads the contact sheet |
+| `review` | brain.js | a vision model reads the contact sheet (12 frames; one that would land mid-transition is taken from the nearest calm moment, `sheetTimes` in qc.js) |
 | `approve` | approve.js | uploads the video to the scheduler, sends it to you on Telegram with ✅ / ⏭, then waits for the answer (or the deadline) across runs |
 | `publish` | publish.js + uplika.js | one scheduled post per platform in `publish.platforms` (YouTube Short, Instagram Reel with cover + first comment); adapter chain Uplika REST → YouTube API → Telegram hand-off; ledger row with `posts: {youtube, instagram}`; then the `✅ Scheduled` messages with 🗑 / ⏩ (manage.js) |
 | `spec` (topic) | demand.js | when no owner idea exists and `demand.enabled`: comment or search topic, see DEMAND.md |

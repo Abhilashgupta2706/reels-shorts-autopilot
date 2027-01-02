@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Review contact sheet: a frame that would fall inside a page turn or camera move is taken from the nearest calm moment (within 0.8 s). Such stills looked blank or cut off and held good videos. The opening frame never moves
+
 - Encoder: always write limited (tv) range. FFmpeg 7+ kept the JPEG frames' full range, so on a newer CI image a dark background failed QC as "black bars"
 
 - Stock: a search-autocomplete topic no longer makes the stock be skipped (it did, so a day with no working AI produced nothing although ready specs were waiting), and the stock is now the last resort for a requested topic when every brain fails. A refused Gemini/Ollama spec now logs why

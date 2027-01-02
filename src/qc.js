@@ -1,6 +1,22 @@
 // Automatic checks on the finished file + a 12-frame contact sheet for the review step and for you.
 import { sh, must, videoOf } from './lib.js';
 
+// The review judges single stills, so a sample that lands mid-transition (a page turn, a camera move) looks broken and holds a good video.
+// `motion` = [[seconds, mean pixel change], ...]. Only a sample that falls in unusually fast motion moves, to the nearest calm moment within
+// 0.8 s; the opening frame never moves, and with no calm moment nearby the fixed time is kept.
+export function sheetTimes(D, motion = [], reach = 0.8) {
+  const base = Array.from({ length: 12 }, (_, i) => +(0.1 + (D - 0.3) * i / 11).toFixed(2));
+  if (motion.length < 3) return base;
+  const limit = Math.max(8, 3 * motion.map(m => m[1]).sort((a, b) => a - b)[motion.length >> 1]);
+  const calm = motion.map((m, i) => [m[0], Math.max(m[1], motion[i + 1]?.[1] ?? 0)]);
+  const near = t => calm.reduce((b, c) => (Math.abs(c[0] - t) < Math.abs(b[0] - t) ? c : b));
+  return base.map((t, i) => {
+    if (!i || near(t)[1] <= limit) return t;
+    const ok = calm.filter(c => c[1] <= limit && Math.abs(c[0] - t) <= reach && c[0] < D - 0.1);
+    return ok.length ? +ok.reduce((b, c) => (Math.abs(c[0] - t) < Math.abs(b[0] - t) ? c : b))[0].toFixed(2) : t;
+  });
+}
+
 export async function qc(cfg, job) {
   const f = job.f('final.mp4'), errors = [], warnings = [], V = videoOf(cfg);
   const probe = JSON.parse(await must('ffprobe', ['-v', 'error', '-show_entries', 'format=duration,size:stream=codec_type,width,height', '-of', 'json', f]));
@@ -45,7 +61,9 @@ export async function qc(cfg, job) {
   if (job.s.testVoice) errors.push('placeholder test voice: not publishable');
 
   // contact sheet: 12 frames, 4 per row
-  const times = Array.from({ length: 12 }, (_, i) => +(0.1 + (D - 0.3) * i / 11).toFixed(2));
+  const mv = await sh('ffmpeg', ['-hide_banner', '-i', f, '-an', '-vf', 'fps=10,scale=108:-2,format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG', '-f', 'null', '-']);
+  const motion = [...mv.stderr.matchAll(/pts_time:([\d.]+)[\s\S]*?YAVG=([\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
+  const times = sheetTimes(D, motion);
   const sel = times.map(t => `lt(prev_pts*TB\\,${t})*gte(pts*TB\\,${t})`).join('+');
   await sh('ffmpeg', ['-y', '-loglevel', 'error', '-i', f, '-vf', `select='${sel}',scale=${V.width > V.height ? '480:270' : '270:480'},tile=4x3:padding=6:color=black`, '-frames:v', '1', '-vsync', 'vfr', job.f('contact.jpg')]);
 
